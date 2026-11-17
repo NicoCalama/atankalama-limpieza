@@ -237,7 +237,7 @@ final class PushService
      */
     public function notificarRechazo(array $supervisoraIds, string $numeroHab, string $hotelCodigo): void
     {
-        $hotel = $hotelCodigo === '1_sur' ? 'Atankalama' : 'Atankalama INN';
+        $hotel = $hotelCodigo === '1_sur' ? 'Atankalama' : 'Atan INN';
         $this->notificar(
             $supervisoraIds,
             'Habitación rechazada',

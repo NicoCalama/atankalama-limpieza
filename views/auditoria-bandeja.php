@@ -369,7 +369,7 @@ function auditoriaBandejaApp() {
         hotelOpciones: [
             { valor: 'ambos', etiqueta: 'Ambos' },
             { valor: '1_sur', etiqueta: 'Atankalama' },
-            { valor: 'inn', etiqueta: 'Atankalama INN' }
+            { valor: 'inn', etiqueta: 'Atan INN' }
         ],
 
         async cargar() {
@@ -419,7 +419,7 @@ function auditoriaBandejaApp() {
 
         hotelCorto(codigo) {
             if (codigo === '1_sur') return 'Atankalama';
-            if (codigo === 'inn') return 'Atankalama INN';
+            if (codigo === 'inn') return 'Atan INN';
             return codigo || '';
         }
     };

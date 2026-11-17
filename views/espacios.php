@@ -410,7 +410,7 @@
                     <select x-model="form.hotel"
                             class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-lg text-sm min-h-[44px]">
                         <option value="1_sur">Atankalama</option>
-                        <option value="inn">Atankalama Inn</option>
+                        <option value="inn">Atan INN</option>
                     </select>
                 </div>
 
@@ -493,7 +493,7 @@
                     <select x-model="formBeta.hotel"
                             class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-lg text-sm min-h-[44px]">
                         <option value="1_sur">Atankalama</option>
-                        <option value="inn">Atankalama Inn</option>
+                        <option value="inn">Atan INN</option>
                     </select>
                 </div>
 
@@ -793,7 +793,7 @@ function espaciosApp() {
         hotelOpciones: [
             { valor: 'ambos', etiqueta: 'Ambos hoteles' },
             { valor: '1_sur', etiqueta: 'Atankalama' },
-            { valor: 'inn', etiqueta: 'Atankalama Inn' }
+            { valor: 'inn', etiqueta: 'Atan INN' }
         ],
         // Filtro por lo que muestra la tarjeta (ver coincideFiltro): sin asignar o la franja de estado.
         estadoOpciones: [
@@ -994,7 +994,7 @@ function espaciosApp() {
         },
         hotelCorto(codigo) {
             if (codigo === '1_sur') return 'Atankalama';
-            if (codigo === 'inn') return 'Atankalama INN';
+            if (codigo === 'inn') return 'Atan INN';
             return codigo || '';
         },
         claseBadge(estado) {

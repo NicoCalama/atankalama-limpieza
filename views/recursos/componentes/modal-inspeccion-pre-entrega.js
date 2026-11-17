@@ -259,7 +259,7 @@ function modalInspeccionPreEntrega() {
         },
 
         hotelNombre(codigo) {
-            return codigo === 'inn' ? 'Atankalama INN' : 'Atankalama';
+            return codigo === 'inn' ? 'Atan INN' : 'Atankalama';
         },
 
         // La inspección vigente (la pieza no cambió de estado desde entonces): «Ya se revisó: aprobada ·

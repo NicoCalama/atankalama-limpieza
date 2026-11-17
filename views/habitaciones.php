@@ -818,7 +818,7 @@ function habitacionesApp(puedeVerTodas, usuarioId, puedeGestionarEstado, puedeAg
 
         // ── Inspección pre-entrega (v7) ──
         // hab.revision_vigente = la última inspección de la pieza mientras no haya cambiado de estado
-        // (la calcula el servidor); si la pieza cambia de estado, el botón vuelve a «Inspección pre-entrega».
+        // (la calcula el servidor); si la pieza cambia de estado, el botón vuelve a «Pre-entrega».
         abrirInspeccion(hab) {
             window.dispatchEvent(new CustomEvent('abrir-inspeccion-pre-entrega', {
                 detail: { habitacion: { id: hab.id, numero: hab.numero, hotel_codigo: hab.hotel_codigo, revision_vigente: hab.revision_vigente || null } }
@@ -851,7 +851,7 @@ function habitacionesApp(puedeVerTodas, usuarioId, puedeGestionarEstado, puedeAg
 
         textoInspeccion(hab) {
             var r = hab.revision_vigente;
-            if (!r) return 'Inspección pre-entrega';
+            if (!r) return 'Pre-entrega'; // v7.28: nombre corto en la tarjeta (la ventana sigue diciendo «Inspección pre-entrega»)
             if (r.resultado === 'si') return 'Aprobada · ' + this.cuandoInspeccion(r);
             var fecha = r.fecha_local === window.hoyServidor() ? '' : this.cuandoInspeccion(r).split(' ')[0] + ' · ';
             return 'No aprobada · ' + fecha + (r.motivo_nombre || '');
@@ -1164,7 +1164,7 @@ function habitacionesApp(puedeVerTodas, usuarioId, puedeGestionarEstado, puedeAg
         hotelesOpciones: [
             { codigo: 'ambos', etiqueta: 'Ambos' },
             { codigo: '1_sur', etiqueta: 'Atankalama' },
-            { codigo: 'inn', etiqueta: 'Atankalama INN' }
+            { codigo: 'inn', etiqueta: 'Atan INN' }
         ],
 
         estadosOpciones: [
@@ -1221,6 +1221,8 @@ function habitacionesApp(puedeVerTodas, usuarioId, puedeGestionarEstado, puedeAg
                                 estado: a.estado,
                                 hotel_codigo: a.hotel_codigo,
                                 tipo_nombre: a.tipo_nombre,
+                                // v7.28: código de camas (círculo rosado), también para quien limpia
+                                cloudbeds_room_name: a.cloudbeds_room_name,
                                 cb_frontdesk_status: a.cb_frontdesk_status,
                                 toca_sabanas: a.toca_sabanas
                             };
@@ -1292,7 +1294,7 @@ function habitacionesApp(puedeVerTodas, usuarioId, puedeGestionarEstado, puedeAg
 
         hotelCorto(codigo) {
             if (codigo === '1_sur') return 'Atankalama';
-            if (codigo === 'inn') return 'Atankalama INN';
+            if (codigo === 'inn') return 'Atan INN';
             return codigo || '';
         },
 

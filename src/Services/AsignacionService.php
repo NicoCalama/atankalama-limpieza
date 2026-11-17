@@ -1371,6 +1371,7 @@ final class AsignacionService
             "SELECT a.*, h.numero, h.edificio, h.piso, h.estado, h.es_prueba, h.cb_frontdesk_status, h.cb_arrival_date,
                     h.cb_departure_date, h.cb_huespedes, h.cb_huespedes_llegan, h.limpieza_completa_pendiente,
                     h.es_nochero, h.nochero_modo, h.nochero_hasta, h.es_espacio_comun, h.cb_ocupada, h.nochero_ultima_reversion,
+                    h.cloudbeds_room_name,
                     ho.codigo AS hotel_codigo, ho.sabanas_cada_n_dias, th.nombre AS tipo_nombre,
                     (h.estado = 'en_progreso' AND EXISTS (SELECT 1 FROM #__ejecuciones_checklist ec
                              WHERE ec.asignacion_id = a.id AND ec.usuario_id = a.usuario_id

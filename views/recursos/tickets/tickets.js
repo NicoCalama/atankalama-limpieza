@@ -52,7 +52,7 @@ function ticketsApp() {
         hotelesFiltro: [
             { valor: 'ambos', etiqueta: 'Ambos' },
             { valor: '1_sur', etiqueta: 'Atankalama' },
-            { valor: 'inn', etiqueta: 'Atankalama INN' }
+            { valor: 'inn', etiqueta: 'Atan INN' }
         ],
 
         alcanceFiltroPropio: [
@@ -586,7 +586,7 @@ function ticketsApp() {
         },
 
         nombreHotelCorto(codigo) {
-            if (codigo === 'inn') return 'Atankalama INN';
+            if (codigo === 'inn') return 'Atan INN';
             if (codigo === '1_sur') return 'Atankalama';
             return codigo || '';
         },

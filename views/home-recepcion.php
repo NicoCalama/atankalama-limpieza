@@ -163,7 +163,7 @@ function homeRecepcion() {
         hotelOpciones: [
             { valor: 'ambos', etiqueta: 'Ambos hoteles' },
             { valor: '1_sur', etiqueta: 'Atankalama' },
-            { valor: 'inn', etiqueta: 'Atankalama INN' }
+            { valor: 'inn', etiqueta: 'Atan INN' }
         ],
 
         async cargar() {

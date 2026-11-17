@@ -623,7 +623,7 @@ final class EspacioService
 
         $hotelLabel = match ($hotel) {
             '1_sur' => 'Atankalama',
-            'inn'   => 'Atankalama Inn',
+            'inn'   => 'Atan INN',
             default => 'Ambos hoteles',
         };
         // Los textos de la franja de la tarjeta (los de las habitaciones); sin franja, sin asignar.

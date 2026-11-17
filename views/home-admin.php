@@ -517,7 +517,7 @@ function homeAdmin() {
         hotelOpciones: [
             { valor: 'ambos', etiqueta: 'Ambos hoteles' },
             { valor: '1_sur', etiqueta: 'Atankalama' },
-            { valor: 'inn', etiqueta: 'Atankalama Inn' }
+            { valor: 'inn', etiqueta: 'Atan INN' }
         ],
 
         // letraIdx: letra de acceso Alt/Option (accesibilidad-teclado.md). "tecnicas" usa la
@@ -619,7 +619,7 @@ function homeAdmin() {
         },
 
         nombreHotelCorto(codigo) {
-            if (codigo === 'inn') return 'Atankalama INN';
+            if (codigo === 'inn') return 'Atan INN';
             if (codigo === '1_sur') return 'Atankalama';
             return codigo || '';
         },

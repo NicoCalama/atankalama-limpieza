@@ -42,7 +42,7 @@ if ($hora < 12) {
                     <!-- En pantallas muy angostas el saludo se oculta para que el nombre
                          conviva con el contador sin truncarse -->
                     <p class="text-base sm:text-lg font-semibold text-gray-900 dark:text-gray-100 truncate"><span class="hidden min-[420px]:inline"><?= htmlspecialchars($saludo) ?>, </span><?= htmlspecialchars($primerNombre) ?></p>
-                    <p class="text-sm text-gray-500 dark:text-gray-400 truncate" x-text="data?.hotel_actual?.nombre || '<?= htmlspecialchars($usuario->hotelDefault === 'inn' ? 'Atankalama INN' : 'Atankalama') ?>'"></p>
+                    <p class="text-sm text-gray-500 dark:text-gray-400 truncate" x-text="data?.hotel_actual?.nombre || '<?= htmlspecialchars($usuario->hotelDefault === 'inn' ? 'Atan INN' : 'Atankalama') ?>'"></p>
                 </div>
             </div>
             <!-- Contador de habitaciones + campana + tema -->
@@ -197,7 +197,13 @@ if ($hora < 12) {
                                        :class="etiquetaHotel(data.habitacion_actual.hotel_codigo)"
                                        x-text="hotelCorto(data.habitacion_actual.hotel_codigo)"></p>
                                     <p class="text-4xl font-bold text-gray-900 dark:text-gray-100" x-text="data.habitacion_actual.numero"></p>
-                                    <p class="text-base text-gray-600 dark:text-gray-400 mt-1" x-text="data.habitacion_actual.tipo"></p>
+                                    <!-- v7.28: tipo + código de camas de Cloudbeds (el mismo círculo rosado de la tarjeta de Habitaciones) -->
+                                    <div class="mt-1 flex items-center gap-2 flex-wrap">
+                                        <p class="text-base text-gray-600 dark:text-gray-400" x-text="data.habitacion_actual.tipo"></p>
+                                        <template x-if="data.habitacion_actual.cloudbeds_room_name">
+                                            <span x-html="htmlBadgeCodigoRoomName(data.habitacion_actual.cloudbeds_room_name)"></span>
+                                        </template>
+                                    </div>
                                     <div class="mt-2 flex items-center gap-2 flex-wrap">
                                         <span x-html="badgeEstado(data.habitacion_actual.estado)"></span>
                                         <template x-if="data.habitacion_actual.franja">
@@ -403,7 +409,7 @@ function homeTrabajador() {
         // de habitaciones.php (clases .hotel-chip-* de custom.css, editables en Ajustes → Colores).
         hotelCorto(codigo) {
             if (codigo === '1_sur') return 'Atankalama';
-            if (codigo === 'inn') return 'Atankalama INN';
+            if (codigo === 'inn') return 'Atan INN';
             return codigo || '';
         },
 

@@ -917,7 +917,7 @@ final class Tours
                             [
                                 'sel'    => '[data-tour="hb.inspeccion"]',
                                 'titulo' => 'El botón de la tarjeta',
-                                'texto'  => 'Al pie de cada tarjeta está «Inspección pre-entrega». Tócalo y responde si la pieza está en condiciones para entregarse a un cliente.',
+                                'texto'  => 'Al pie de cada tarjeta está «Pre-entrega». Tócalo y responde si la pieza está en condiciones para entregarse a un cliente.',
                             ],
                             [
                                 'sel'    => '[data-tour="hb.inspeccion"]',
@@ -1108,7 +1108,7 @@ final class Tours
                         'requiere' => [],
                         'pasos' => [
                             ['sel' => '[data-tour="hrec.hotel"]', 'titulo' => 'Elegir el hotel',
-                             'texto' => 'Con este menú eliges «Ambos hoteles», «Atankalama» o «Atankalama INN». La lista se recarga solo con ese hotel y tu preferencia queda guardada.'],
+                             'texto' => 'Con este menú eliges «Ambos hoteles», «Atankalama» o «Atan INN». La lista se recarga solo con ese hotel y tu preferencia queda guardada.'],
                         ],
                     ],
                     [
@@ -1173,7 +1173,7 @@ final class Tours
                         'requiere' => [],
                         'pasos' => [
                             ['sel' => '[data-tour="hadm.hotel"]', 'titulo' => 'Filtrar por hotel',
-                             'texto' => 'Con este menú eliges «Ambos hoteles», «Atankalama» o «Atankalama Inn». Los contadores y los indicadores se recalculan solo para ese hotel.'],
+                             'texto' => 'Con este menú eliges «Ambos hoteles», «Atankalama» o «Atan INN». Los contadores y los indicadores se recalculan solo para ese hotel.'],
                         ],
                     ],
                 ],

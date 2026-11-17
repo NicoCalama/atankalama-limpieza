@@ -398,7 +398,7 @@ final class EmailService
     {
         return match ($codigo) {
             '1_sur' => 'Atankalama',
-            'inn'   => 'Atankalama INN',
+            'inn'   => 'Atan INN',
             default => $codigo,
         };
     }

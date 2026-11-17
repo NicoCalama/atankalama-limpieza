@@ -104,6 +104,19 @@ final class HabitacionEnProgresoTest extends TestCase
         $this->assertTrue($home['data']['habitacion_actual']['huesped_en_pieza']);
     }
 
+    /** v7.28: quien limpia también ve el código de camas de Cloudbeds (círculo rosado) en su Inicio y en su cola. */
+    public function testInicioYColaTraenElNombreDeCloudbedsDeLaPieza(): void
+    {
+        [$h101] = $this->asignarA($this->ana, '101');
+        Database::execute("UPDATE habitaciones SET cloudbeds_room_name = '101 DBL' WHERE id = ?", [$h101]);
+
+        $home = $this->json((new HomeController())->trabajador($this->req($this->ana)));
+        $this->assertSame('101 DBL', $home['data']['habitacion_actual']['cloudbeds_room_name']);
+
+        $cola = $this->asignaciones->colaDelTrabajador($this->ana, $this->hoy);
+        $this->assertSame('101 DBL', $cola[0]['cloudbeds_room_name']);
+    }
+
     public function testSubirUnaPendienteSobreLaQueEstaLimpiandoNoCambiaLaActual(): void
     {
         [$h101, $h102] = $this->asignarA($this->ana, '101', '102');

@@ -203,7 +203,7 @@ function modalUsuarioNuevo() {
         hoteles: [
             { valor: 'ambos', label: 'Ambos' },
             { valor: '1_sur', label: 'Atankalama' },
-            { valor: 'inn', label: 'Atankalama Inn' },
+            { valor: 'inn', label: 'Atan INN' },
         ],
 
         async abrir() {

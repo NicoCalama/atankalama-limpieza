@@ -1159,7 +1159,7 @@ function asignacionesApp() {
         hotelOpciones: [
             { valor: 'ambos', etiqueta: 'Ambos hoteles' },
             { valor: '1_sur', etiqueta: 'Atankalama' },
-            { valor: 'inn', etiqueta: 'Atankalama Inn' }
+            { valor: 'inn', etiqueta: 'Atan INN' }
         ],
 
         get puedeAutoAsignar() {

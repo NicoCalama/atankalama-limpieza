@@ -76,7 +76,7 @@ final class ReportesExportarMensualTest extends TestCase
 
         // Supervisores: tres bloques aunque el filtro sea 1 Sur.
         $sup = $hojas['Supervisores'];
-        $this->assertSame(['ATANKALAMA', 'ATANKALAMA INN', 'TOTAL AMBOS HOTELES'], $this->titulosDeBloque($sup));
+        $this->assertSame(['ATANKALAMA', 'ATAN INN', 'TOTAL AMBOS HOTELES'], $this->titulosDeBloque($sup));
         $this->assertSame(
             [
                 'Inspector', 'Total inspeccionadas', 'Aprobadas', 'Aprobadas con observación', 'Rechazadas',
@@ -133,7 +133,7 @@ final class ReportesExportarMensualTest extends TestCase
     {
         return array_values(array_map(
             static fn (array $f): string => $f[0],
-            array_filter($filas, static fn (array $f): bool => count($f) === 1 && in_array($f[0], ['ATANKALAMA', 'ATANKALAMA INN', 'TOTAL AMBOS HOTELES'], true))
+            array_filter($filas, static fn (array $f): bool => count($f) === 1 && in_array($f[0], ['ATANKALAMA', 'ATAN INN', 'TOTAL AMBOS HOTELES'], true))
         ));
     }
 

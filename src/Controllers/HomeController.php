@@ -460,6 +460,9 @@ final class HomeController
             'id' => (int) $item['habitacion_id'],
             'numero' => $item['numero'],
             'tipo' => $item['tipo_nombre'],
+            // v7.28: el nombre de la pieza en Cloudbeds; su última palabra es el código de camas (círculo rosado),
+            // que antes solo veían Supervisora y Recepción.
+            'cloudbeds_room_name' => $item['cloudbeds_room_name'] ?? null,
             'estado' => $estadoDisplay,
             'hotel_codigo' => $item['hotel_codigo'],
             'franja' => $item['franja'] ?? null,  // ventana de la limpieza (día/noche), si aplica
@@ -481,7 +484,7 @@ final class HomeController
     private function nombreHotel(?string $codigo): string
     {
         return match ($codigo) {
-            'inn' => 'Atankalama INN',
+            'inn' => 'Atan INN',
             '1_sur' => 'Atankalama',
             default => 'Atankalama',
         };

@@ -156,7 +156,7 @@ final class ReportesService
 
         $hotelLabel = match ($hotel) {
             '1_sur' => 'Atankalama',
-            'inn'   => 'Atankalama INN',
+            'inn'   => 'Atan INN',
             default => 'Ambos hoteles',
         };
 
@@ -330,7 +330,7 @@ final class ReportesService
         $rows[] = ['Mes', self::nombreMes($anio, $mes)];
         $rows[] = ['Generado', date('d/m/Y H:i:s')];
 
-        foreach (['1_sur' => 'ATANKALAMA', 'inn' => 'ATANKALAMA INN', 'ambos' => 'TOTAL AMBOS HOTELES'] as $hotel => $titulo) {
+        foreach (['1_sur' => 'ATANKALAMA', 'inn' => 'ATAN INN', 'ambos' => 'TOTAL AMBOS HOTELES'] as $hotel => $titulo) {
             $rows[] = [];
             $rows[] = [$titulo];
             $rows[] = ['Recepcionista', 'Inspecciones', 'Aprobadas (SÍ)', 'No aprobadas (NO)', '% NO'];
@@ -361,7 +361,7 @@ final class ReportesService
         $rows[] = ['Mes', self::nombreMes($anio, $mes)];
         $rows[] = ['Generado', date('d/m/Y H:i:s')];
 
-        foreach (['1_sur' => 'ATANKALAMA', 'inn' => 'ATANKALAMA INN', 'ambos' => 'TOTAL AMBOS HOTELES'] as $hotel => $titulo) {
+        foreach (['1_sur' => 'ATANKALAMA', 'inn' => 'ATAN INN', 'ambos' => 'TOTAL AMBOS HOTELES'] as $hotel => $titulo) {
             $rows[] = [];
             $rows[] = [$titulo];
             $rows[] = [
@@ -408,7 +408,7 @@ final class ReportesService
 
         $hotelLabel = match ($hotel) {
             '1_sur' => 'Atankalama',
-            'inn'   => 'Atankalama INN',
+            'inn'   => 'Atan INN',
             default => 'Ambos hoteles',
         };
 
@@ -626,7 +626,7 @@ final class ReportesService
 
         $hotelLabel = match ($hotel) {
             '1_sur' => 'Atankalama',
-            'inn'   => 'Atankalama INN',
+            'inn'   => 'Atan INN',
             default => 'Ambos hoteles',
         };
 
@@ -654,7 +654,7 @@ final class ReportesService
                     $rows[] = [
                         match ($p['hotel_codigo']) {
                             '1_sur' => 'Atankalama',
-                            'inn'   => 'Atankalama INN',
+                            'inn'   => 'Atan INN',
                             default => $p['hotel_codigo'],
                         },
                         $p['numero'],

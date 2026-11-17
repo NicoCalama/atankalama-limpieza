@@ -131,7 +131,7 @@
                         class="min-h-[40px] px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-200">
                     <option value="ambos">Ambos hoteles</option>
                     <option value="1_sur">Atankalama</option>
-                    <option value="inn">Atankalama INN</option>
+                    <option value="inn">Atan INN</option>
                 </select>
 
                 <select x-show="pestana === 'trabajadores'" x-model="usuarioId" @change="alCambiarTrabajadora()" aria-label="Trabajadora"
@@ -1170,7 +1170,7 @@
                                     <span class="min-w-0">
                                         <span class="font-medium text-gray-900 dark:text-gray-100" x-text="a.nombre"></span>
                                         <span x-show="a.beta" class="ml-1 text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-200">Beta</span>
-                                        <span class="block text-xs text-gray-500 dark:text-gray-400" x-text="a.limpiezas + (a.limpiezas === 1 ? ' limpieza' : ' limpiezas') + ' · ' + a.hotel_codigo.replace('1_sur', 'Atankalama').replace('inn', 'Atankalama Inn')"></span>
+                                        <span class="block text-xs text-gray-500 dark:text-gray-400" x-text="a.limpiezas + (a.limpiezas === 1 ? ' limpieza' : ' limpiezas') + ' · ' + a.hotel_codigo.replace('1_sur', 'Atankalama').replace('inn', 'Atan INN')"></span>
                                     </span>
                                     <span class="text-right flex-shrink-0">
                                         <span class="block font-semibold text-gray-900 dark:text-gray-100" x-text="a.creditos + ' créd.'"></span>
@@ -1958,7 +1958,7 @@ function reportes() {
         },
 
         hotelLabelCodigo(codigo) {
-            return { '1_sur': 'Atankalama', inn: 'Atankalama INN' }[codigo] || codigo;
+            return { '1_sur': 'Atankalama', inn: 'Atan INN' }[codigo] || codigo;
         },
 
         // El nombre del turno solo no dice cuándo empieza/termina — la hora de corte
@@ -2020,7 +2020,7 @@ function reportes() {
         },
 
         hotelLabel() {
-            return { ambos: 'Ambos hoteles', '1_sur': 'Atankalama', inn: 'Atankalama INN' }[this.hotel] || 'Ambos hoteles';
+            return { ambos: 'Ambos hoteles', '1_sur': 'Atankalama', inn: 'Atan INN' }[this.hotel] || 'Ambos hoteles';
         },
 
         periodoExportar() {

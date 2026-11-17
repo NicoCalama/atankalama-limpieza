@@ -41,7 +41,7 @@ final class UiConfigService
         'color_estado_aprobada_automatica' => 'Aprobada automática (cierre de día)',
         'color_estado_rechazada' => 'Rechazada',
         'color_hotel_1_sur' => 'Atankalama (1 Sur)',
-        'color_hotel_inn' => 'Atankalama INN',
+        'color_hotel_inn' => 'Atan INN',
     ];
 
     /**

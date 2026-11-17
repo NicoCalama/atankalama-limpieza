@@ -501,7 +501,7 @@ function homeSupervisora() {
         hotelOpciones: [
             { valor: 'ambos', etiqueta: 'Ambos hoteles' },
             { valor: '1_sur', etiqueta: 'Atankalama' },
-            { valor: 'inn', etiqueta: 'Atankalama Inn' }
+            { valor: 'inn', etiqueta: 'Atan INN' }
         ],
 
         get puedeVerAlertas() {
@@ -569,7 +569,7 @@ function homeSupervisora() {
         },
 
         nombreHotelCorto(codigo) {
-            if (codigo === 'inn') return 'Atankalama INN';
+            if (codigo === 'inn') return 'Atan INN';
             if (codigo === '1_sur') return 'Atankalama';
             return codigo || '';
         },
