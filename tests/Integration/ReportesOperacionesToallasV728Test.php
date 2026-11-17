@@ -155,7 +155,7 @@ final class ReportesOperacionesToallasV728Test extends TestCase
         $this->assertStringContainsString('reportesOperaciones()', $oper->cuerpo);
         // Menú lateral y barra de abajo: Reportes abre RRHH y Operaciones.
         $this->assertStringContainsString('/reportes/operaciones"', $oper->cuerpo);
-        $this->assertStringContainsString('>RRHH', $oper->cuerpo);
+        $this->assertMatchesRegularExpression('/>\s*RRHH\s*</', $oper->cuerpo, 'menú lateral');
         $this->assertStringContainsString('Operaciones', $oper->cuerpo);
 
         $rrhh = $this->pedir('/reportes', 'admin');
@@ -165,8 +165,17 @@ final class ReportesOperacionesToallasV728Test extends TestCase
         $ajustes = $this->pedir('/ajustes', 'admin');
         $this->assertStringNotContainsString('Indicadores y reportes operativos', $ajustes->cuerpo);
 
-        // Sin reportes.ver: ni la pantalla ni el ítem.
+        // Barra del celular (Nicolás, 17/11/2026): nombres cortos y un «Más» con Reportes RRHH, Operaciones y Ajustes.
+        $this->assertStringContainsString('>Más</span>', $oper->cuerpo);
+        $this->assertStringContainsString('Reportes · Operaciones</span>', $oper->cuerpo);
+        $this->assertStringContainsString('>Piezas</span>', $oper->cuerpo);
+        $this->assertStringContainsString('>Asignar</span>', $oper->cuerpo);
+
+        // Sin reportes.ver: ni la pantalla ni el ítem; Ajustes queda como botón directo, sin «Más».
         $this->assertSame(302, $this->pedir('/reportes/operaciones', 'aseo')->status);
-        $this->assertStringNotContainsString('/reportes/operaciones"', $this->pedir('/habitaciones', 'aseo')->cuerpo);
+        $aseo = $this->pedir('/habitaciones', 'aseo')->cuerpo;
+        $this->assertStringNotContainsString('/reportes/operaciones"', $aseo);
+        $this->assertStringNotContainsString('>Más</span>', $aseo);
+        $this->assertStringContainsString('>Ajustes</span>', $aseo);
     }
 }

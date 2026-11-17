@@ -26,18 +26,23 @@
  * v7.27: pestaña «Tareas» con el catálogo de áreas beta (docs/areas-comunes.md §9). tareas.ver la muestra de solo
  * lectura; tareas.editar permite cambiar nombre y valor por m². GET /api/tareas/catalogo · PUT /api/tareas/{id}
  *
+ * v7.28: pestaña «Sábanas» con las opciones «Cada N días» que se eligen por pieza (menú ⋮ de la tarjeta → Sábanas).
+ * Permiso propio sabanas.editar_opciones (Admin y Supervisora). GET /api/sabanas/opciones?todas=1 · POST · PUT /{id} {activo}
+ *
  * Variable requerida: $usuario (Atankalama\Limpieza\Models\Usuario)
  */
 $puedeChecklists = $usuario->tienePermiso('checklists.editar');
 $puedeListas = $usuario->tienePermiso('listas.editar');
 $puedeEditarTareas = $usuario->tienePermiso('tareas.editar');
 $puedeTareas = $puedeEditarTareas || $usuario->tienePermiso('tareas.ver');
+// v7.28: pestaña «Sábanas», con su propio permiso (la Supervisora la tiene sin poder editar checklists).
+$puedeSabanas = $usuario->tienePermiso('sabanas.editar_opciones');
 // El componente de la pestaña Listas se carga afuera del <template x-if>: un <script> insertado por x-if no corre.
 $listasJsV = @filemtime(__DIR__ . '/recursos/ajustes/listas-opciones.js') ?: '1';
 ?>
 <script src="<?= u('/views/recursos/ajustes/listas-opciones.js') ?>?v=<?= $listasJsV ?>"></script>
 
-<div x-data="ajustesChecklistsPestanas(<?= $puedeChecklists ? 'true' : 'false' ?>, <?= $puedeListas ? 'true' : 'false' ?>, <?= $puedeTareas ? 'true' : 'false' ?>)"
+<div x-data="ajustesChecklistsPestanas(<?= $puedeChecklists ? 'true' : 'false' ?>, <?= $puedeListas ? 'true' : 'false' ?>, <?= $puedeTareas ? 'true' : 'false' ?>, <?= $puedeSabanas ? 'true' : 'false' ?>)"
      x-init="iniciar()" @hashchange.window="leerUrl()">
 
     <!-- Header -->
@@ -51,17 +56,19 @@ $listasJsV = @filemtime(__DIR__ . '/recursos/ajustes/listas-opciones.js') ?: '1'
             <div class="min-w-0 flex-1">
                 <h1 class="text-lg font-semibold text-gray-900 dark:text-gray-100">Checklists y listas</h1>
                 <p class="text-xs text-gray-500 dark:text-gray-400"
-                   x-text="pestana === 'listas' ? 'Opciones para elegir en vez de escribir' : (pestana === 'tareas' ? 'Nombre y valor de las tareas de áreas comunes' : 'Ítems y créditos por tipo de habitación')"></p>
+                   x-text="pestana === 'listas' ? 'Opciones para elegir en vez de escribir' : (pestana === 'tareas' ? 'Nombre y valor de las tareas de áreas comunes' : (pestana === 'sabanas' ? 'Cada cuánto se cambian las sábanas, por pieza' : 'Ítems y créditos por tipo de habitación'))"></p>
             </div>
             <?php include __DIR__ . '/componentes/boton-tema.php'; ?>
         </div>
         <!-- Pestañas (subrayado, como Ajustes → Turnos) -->
-        <nav x-show="ambas" x-cloak class="max-w-5xl mx-auto mt-2 -mb-px flex gap-1" role="tablist" aria-label="Checklists y listas" data-tour="ajc.pestanas">
+        <!-- v7.28: con 4 pestañas (Sábanas) no cabían en 375 px: en el celular van sin ícono, más juntas y, si igual
+             no caben, se deslizan dentro de la barra (nunca la página). -->
+        <nav x-show="ambas" x-cloak class="max-w-5xl mx-auto mt-2 -mb-px flex gap-1 overflow-x-auto" role="tablist" aria-label="Checklists y listas" data-tour="ajc.pestanas">
             <template x-for="p in pestanas" :key="p.id">
                 <button type="button" role="tab" @click="cambiar(p.id)" :aria-selected="pestana === p.id ? 'true' : 'false'"
                         :class="pestana === p.id ? 'border-blue-600 text-blue-700 dark:text-blue-300' : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'"
-                        class="min-h-[44px] flex items-center gap-1.5 px-4 border-b-2 text-sm font-medium transition">
-                    <i :data-lucide="p.icono" class="w-4 h-4"></i>
+                        class="min-h-[44px] flex-shrink-0 whitespace-nowrap flex items-center gap-1.5 px-2.5 sm:px-4 border-b-2 text-sm font-medium transition">
+                    <i :data-lucide="p.icono" class="w-4 h-4 hidden sm:block"></i>
                     <span x-text="p.label"></span>
                 </button>
             </template>
@@ -461,9 +468,154 @@ $listasJsV = @filemtime(__DIR__ . '/recursos/ajustes/listas-opciones.js') ?: '1'
             </template>
         </main>
     </template>
+
+    <!-- ═══════════════ Pestaña SÁBANAS (v7.28): opciones «Cada N días» para elegir por pieza ═══════════════ -->
+    <template x-if="pestana === 'sabanas'">
+        <main x-data="sabanasOpcionesApp()" x-init="cargar()" class="max-w-3xl mx-auto px-4 py-4 pb-24 md:pb-6 space-y-3">
+            <div x-show="toast.visible" x-cloak
+                 class="fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-3 rounded-lg shadow-lg text-white text-sm font-medium max-w-sm w-[90%] text-center"
+                 :class="toast.tipo === 'exito' ? 'bg-green-600' : 'bg-red-600'" x-text="toast.mensaje"></div>
+
+            <p class="text-xs text-gray-500 dark:text-gray-400 bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-900/40 rounded-lg px-3 py-2">
+                Son las opciones que Supervisora y Recepción eligen para una pieza en su tarjeta (menú ⋮ → Sábanas), con la fecha
+                hasta la que vale. Sin opción, o vencida, la pieza sigue la regla del hotel. Siempre se cambian cuando el
+                huésped se va. Desactivar una opción solo la saca de la lista: las piezas que ya la tienen la usan hasta su fecha.
+            </p>
+
+            <form @submit.prevent="agregar()" class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-3 flex flex-wrap items-end gap-2">
+                <label class="flex-1 min-w-[10rem]">
+                    <span class="block text-xs text-gray-500 dark:text-gray-400 mb-1">Nueva opción: cada cuántos días</span>
+                    <input x-model="nuevo" type="number" inputmode="numeric" min="1" max="30" step="1" placeholder="Ej.: 3"
+                           aria-label="Cada cuántos días se cambian las sábanas"
+                           class="w-full px-3 py-2 min-h-[44px] border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-lg text-sm">
+                </label>
+                <button type="submit" :disabled="agregando || nuevo === ''"
+                        class="min-h-[44px] px-4 text-sm font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-40 inline-flex items-center gap-1.5">
+                    <i data-lucide="plus" class="w-4 h-4"></i> Agregar
+                </button>
+            </form>
+
+            <template x-if="cargando">
+                <div class="min-h-[30vh] flex flex-col items-center justify-center gap-3">
+                    <svg class="animate-spin h-8 w-8 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                    </svg>
+                    <p class="text-gray-600 dark:text-gray-400">Cargando...</p>
+                </div>
+            </template>
+
+            <template x-if="error">
+                <div class="text-center py-8">
+                    <p class="text-sm text-gray-700 dark:text-gray-300 mb-3" x-text="error"></p>
+                    <button type="button" @click="cargar()" class="min-h-[44px] px-6 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg">Reintentar</button>
+                </div>
+            </template>
+
+            <template x-if="!cargando && !error && opciones.length === 0">
+                <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-6 text-center">
+                    <i data-lucide="bed-double" class="w-10 h-10 text-gray-400 mx-auto mb-2"></i>
+                    <p class="text-sm text-gray-600 dark:text-gray-400">Todavía no hay opciones. Agrega la primera arriba.</p>
+                </div>
+            </template>
+
+            <template x-if="!cargando && !error && opciones.length > 0">
+                <ul class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl divide-y divide-gray-100 dark:divide-gray-700">
+                    <template x-for="o in opciones" :key="o.id">
+                        <li class="flex items-center gap-3 px-3 min-h-[52px]">
+                            <i data-lucide="bed-double" class="w-4 h-4 flex-shrink-0" :class="o.activo ? 'text-amber-600 dark:text-amber-400' : 'text-gray-400'"></i>
+                            <span class="flex-1 min-w-0 text-sm font-medium" :class="o.activo ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400 dark:text-gray-500 line-through'" x-text="o.nombre"></span>
+                            <span class="text-xs text-gray-500 dark:text-gray-400" x-text="o.activo ? 'Activa' : 'Desactivada'"></span>
+                            <button type="button" role="switch" :aria-checked="o.activo ? 'true' : 'false'" :aria-label="(o.activo ? 'Desactivar ' : 'Activar ') + o.nombre"
+                                    @click="alternar(o)" :disabled="o.enviando"
+                                    class="min-h-[44px] min-w-[44px] flex items-center justify-center disabled:opacity-50">
+                                <span class="relative inline-flex h-6 w-11 rounded-full transition" :class="o.activo ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'">
+                                    <span class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition" :class="o.activo ? 'left-[22px]' : 'left-0.5'"></span>
+                                </span>
+                            </button>
+                        </li>
+                    </template>
+                </ul>
+            </template>
+        </main>
+    </template>
 </div>
 
 <script>
+// v7.28: catálogo de opciones de sábanas por pieza. GET /api/sabanas/opciones?todas=1 · POST · PUT /{id} {activo}
+function sabanasOpcionesApp() {
+    return {
+        opciones: [],
+        cargando: true,
+        error: '',
+        nuevo: '',
+        agregando: false,
+        toast: { visible: false, tipo: 'exito', mensaje: '' },
+
+        async cargar() {
+            this.cargando = true;
+            this.error = '';
+            try {
+                var r = await apiFetch('/api/sabanas/opciones?todas=1');
+                if (r && r.ok) {
+                    this.opciones = r.data.opciones.map(function (o) { o.enviando = false; return o; });
+                } else {
+                    this.error = (r && r.error && r.error.mensaje) || 'No pudimos cargar las opciones.';
+                }
+            } catch (e) {
+                this.error = 'No pudimos conectar con el servidor.';
+            } finally {
+                this.cargando = false;
+                this.$nextTick(function () { lucide.createIcons(); });
+            }
+        },
+        async agregar() {
+            var n = parseInt(this.nuevo, 10);
+            if (!(n >= 1 && n <= 30)) { this.mostrarToast('error', 'Los días van de 1 a 30.'); return; }
+            this.agregando = true;
+            try {
+                var r = await apiPost('/api/sabanas/opciones', { cada_n_dias: n });
+                if (r && r.ok) {
+                    this.nuevo = '';
+                    this.mostrarToast('exito', 'Opción agregada.');
+                    await this.cargar();
+                } else {
+                    this.mostrarToast('error', (r && r.error && r.error.mensaje) || 'No pudimos agregar la opción.');
+                }
+            } catch (e) {
+                this.mostrarToast('error', 'No pudimos conectar con el servidor.');
+            } finally {
+                this.agregando = false;
+            }
+        },
+        async alternar(o) {
+            if (o.enviando) return;
+            var activo = !o.activo;
+            o.enviando = true;
+            o.activo = activo; // optimista; se revierte si falla
+            try {
+                var r = await apiPut('/api/sabanas/opciones/' + o.id, { activo: activo });
+                if (r && r.ok) {
+                    this.mostrarToast('exito', activo ? 'Opción activada.' : 'Opción desactivada.');
+                } else {
+                    o.activo = !activo;
+                    this.mostrarToast('error', (r && r.error && r.error.mensaje) || 'No pudimos guardar el cambio.');
+                }
+            } catch (e) {
+                o.activo = !activo;
+                this.mostrarToast('error', 'No pudimos conectar con el servidor.');
+            } finally {
+                o.enviando = false;
+            }
+        },
+        mostrarToast(tipo, mensaje) {
+            this.toast = { visible: true, tipo: tipo, mensaje: mensaje };
+            var self = this;
+            setTimeout(function () { self.toast.visible = false; }, 2500);
+        },
+    };
+}
+
 function tareasCatalogoApp(puedeEditar) {
     return {
         puedeEditar: puedeEditar,
@@ -536,11 +688,13 @@ function tareasCatalogoApp(puedeEditar) {
     };
 }
 
-function ajustesChecklistsPestanas(puedeChecklists, puedeListas, puedeTareas) {
+function ajustesChecklistsPestanas(puedeChecklists, puedeListas, puedeTareas, puedeSabanas) {
     var pestanas = [];
     if (puedeChecklists) pestanas.push({ id: 'checklists', label: 'Checklists', icono: 'list-checks' });
     if (puedeListas) pestanas.push({ id: 'listas', label: 'Listas', icono: 'list' });
     if (puedeTareas) pestanas.push({ id: 'tareas', label: 'Tareas', icono: 'sparkles' });
+    // v7.28: con su propio permiso (sabanas.editar_opciones).
+    if (puedeSabanas) pestanas.push({ id: 'sabanas', label: 'Sábanas', icono: 'bed-double' });
     var validas = pestanas.map(function (p) { return p.id; });
     return {
         pestanas: pestanas,

@@ -40,8 +40,8 @@ $secciones = [
         'icono' => 'list-checks',
         'label' => 'Checklists y listas',
         'letra_indice' => 0, // C
-        'descripcion' => 'Ítems del checklist con sus créditos, las listas para elegir (rechazo, saltar, reasignar, Recepción y tickets) y las tareas de áreas comunes',
-        'visible' => $usuario->tienePermiso('checklists.editar') || $usuario->tienePermiso('listas.editar') || $usuario->tienePermiso('tareas.editar') || $usuario->tienePermiso('tareas.ver'),
+        'descripcion' => 'Ítems del checklist con sus créditos, las listas para elegir (rechazo, saltar, reasignar, Recepción y tickets), las tareas de áreas comunes y cada cuánto se cambian las sábanas',
+        'visible' => $usuario->tienePermiso('checklists.editar') || $usuario->tienePermiso('listas.editar') || $usuario->tienePermiso('tareas.editar') || $usuario->tienePermiso('tareas.ver') || $usuario->tienePermiso('sabanas.editar_opciones'),
     ],
     [
         'ruta' => '/ajustes/revision-entrega',

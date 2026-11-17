@@ -38,6 +38,8 @@ return [
             'habitaciones.agregar_nota',
             'habitaciones.gestionar_edificios',
             'habitaciones.ver_desocupada', // v7.28
+            'habitaciones.gestionar_sabanas', // v7.28: sábanas por pieza y cambio manual
+            'sabanas.editar_opciones', // v7.28: opciones «Cada N días» en Ajustes (Nicolás, 17/11/2026)
             'toallas.registrar_recuperadas', // v7.28: toallas recuperadas al inspeccionar
             'asignaciones.asignar_manual',
             'asignaciones.auto_asignar',
@@ -94,6 +96,7 @@ return [
             // v7.28: «Pieza desocupada» desde el menú de la tarjeta (pedido del 16/11/2026).
             'habitaciones.marcar_desocupada',
             'habitaciones.ver_desocupada',
+            'habitaciones.gestionar_sabanas', // v7.28: sábanas por pieza y cambio manual
             'toallas.registrar_adicionales', // v7.28: «Toallas adicionales» desde el menú de la tarjeta
             'auditoria.ver_bandeja',
             'auditoria.aprobar',

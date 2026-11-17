@@ -174,4 +174,40 @@ final class SabanasServiceTest extends TestCase
             date_default_timezone_set($tzAnterior);
         }
     }
+
+    /** v7.28: la opción de la pieza manda mientras está vigente (hasta inclusive); vencida, la del hotel. */
+    public function testNDiasUsaLaOpcionDeLaPiezaHastaSuFecha(): void
+    {
+        $fila = ['sabanas_cada_n_dias' => 4, 'sabanas_opcion_n' => 7, 'sabanas_opcion_hasta' => '2026-07-10'];
+        $this->assertSame(7, $this->svc->nDias($fila, '2026-07-10'));
+        $this->assertSame(4, $this->svc->nDias($fila, '2026-07-11'), 'vencida');
+        $this->assertSame(4, $this->svc->nDias(['sabanas_cada_n_dias' => 4, 'sabanas_opcion_hasta' => '2026-07-10'], '2026-07-10'), 'sin opción');
+        $this->assertSame(4, $this->svc->nDias([], '2026-07-10'), 'sin nada: 4');
+    }
+
+    /** v7.28: la cuenta parte de lo más reciente entre la llegada y el último cambio manual. */
+    public function testDesdeEsLoMasRecienteEntreLlegadaYCambioManual(): void
+    {
+        $this->assertSame('2026-07-08', $this->svc->desde('2026-07-05', '2026-07-08'));
+        $this->assertSame('2026-07-05', $this->svc->desde('2026-07-05', '2026-07-01'), 'cambio de un huésped anterior');
+        $this->assertSame('2026-07-05', $this->svc->desde('2026-07-05', null));
+        $this->assertNull($this->svc->desde(null, '2026-07-08'), 'sin llegada no hay cuenta');
+    }
+
+    /** v7.28: el cambio manual pendiente siempre lleva y prende «Sábanas hoy»; la tarjeta recibe la opción vigente. */
+    public function testCambioManualPendienteYOpcionEnLaFila(): void
+    {
+        $fila = $this->filaLeidaHoy('stayover', '2026-07-09');
+        $this->assertFalse($this->svc->llevaCambioSabanas($fila, '2026-07-10'));
+        $fila['sabanas_manual_pendiente'] = '1';
+        $this->assertTrue($this->svc->llevaCambioSabanas($fila, '2026-07-10'));
+        $anotada = $this->svc->anotarFila($fila + ['sabanas_opcion_id' => 3, 'sabanas_opcion_n' => 5, 'sabanas_opcion_hasta' => '2026-07-12'], '2026-07-10');
+        $this->assertTrue($anotada['toca_sabanas']);
+        $this->assertTrue($anotada['sabanas_manual_pendiente']);
+        $this->assertSame(['id' => 3, 'cada_n_dias' => 5, 'hasta' => '2026-07-12'], $anotada['sabanas_opcion']);
+        $this->assertArrayNotHasKey('sabanas_opcion_n', $anotada);
+        $vencida = $this->svc->anotarFila(['sabanas_opcion_id' => 3, 'sabanas_opcion_n' => 5, 'sabanas_opcion_hasta' => '2026-07-09'], '2026-07-10');
+        $this->assertNull($vencida['sabanas_opcion']);
+        $this->assertFalse($vencida['sabanas_manual_pendiente']);
+    }
 }

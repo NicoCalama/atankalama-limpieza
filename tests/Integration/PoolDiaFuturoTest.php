@@ -147,6 +147,24 @@ final class PoolDiaFuturoTest extends TestCase
         $this->assertSame('sabanas', $pool['102']['tipo_dia'], '4 noches, cada 2: toca');
     }
 
+    /** v7.28: la opción de la pieza manda si sigue vigente ESE día; las columnas de la regla no viajan. */
+    public function testLasSabanasUsanLaOpcionDeLaPiezaVigenteEseDia(): void
+    {
+        Database::execute('INSERT INTO #__sabanas_opciones (cada_n_dias) VALUES (1)');
+        $todosLosDias = Database::lastInsertId();
+        Database::execute('UPDATE #__habitaciones SET sabanas_opcion_id = ?, sabanas_opcion_hasta = ? WHERE id = ?', [$todosLosDias, $this->dia, $this->hab['101']]);
+        $pool = $this->poolPorNumero($this->servicio()->vistaConsolidada('1_sur', $this->dia));
+        $this->assertSame('sabanas', $pool['101']['tipo_dia'], '1 noche, todos los días: toca');
+        foreach (['sabanas_opcion_id', 'sabanas_opcion_hasta', 'sabanas_opcion_n', 'sabanas_manual_pendiente', 'sabanas_manual_el'] as $columna) {
+            $this->assertArrayNotHasKey($columna, $pool['101']);
+        }
+
+        $antes = date('Y-m-d', strtotime("{$this->dia} -1 day"));
+        Database::execute('UPDATE #__habitaciones SET sabanas_opcion_hasta = ? WHERE id = ?', [$antes, $this->hab['101']]);
+        $pool = $this->poolPorNumero($this->servicio()->vistaConsolidada('1_sur', $this->dia));
+        $this->assertSame('sigue', $pool['101']['tipo_dia'], 'vencida antes de ese día: vale la del hotel');
+    }
+
     public function testSiCloudbedsFallaEseHotelMuestraTodoConAviso(): void
     {
         $vista = $this->servicio()->vistaConsolidada('ambos', $this->dia);

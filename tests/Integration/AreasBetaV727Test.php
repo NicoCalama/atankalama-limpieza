@@ -296,7 +296,7 @@ final class AreasBetaV727Test extends TestCase
 
         [$status, $html] = $pagina(['tareas.ver']);
         $this->assertSame(200, $status);
-        $this->assertStringContainsString('ajustesChecklistsPestanas(false, false, true)', $html);
+        $this->assertStringContainsString('ajustesChecklistsPestanas(false, false, true, false)', $html);
         $this->assertStringContainsString('tareasCatalogoApp(false)', $html, 'solo lectura');
 
         [$status, $html] = $pagina(['tareas.editar']);

@@ -33,9 +33,11 @@ $horaTarde = (new \Atankalama\Limpieza\Services\HoraTardeService())->hora();
 $puedeMarcarDesocupada = $usuario->tienePermiso('habitaciones.marcar_desocupada');
 // v7.28: «Toallas adicionales» en el mismo menú (Recepción). Ver ToallasService.
 $puedeToallasAdicionales = $usuario->tienePermiso('toallas.registrar_adicionales');
+// v7.28: «Sábanas» en el mismo menú (Supervisora y Recepción): cada cuánto se cambian y cambio manual.
+$puedeGestionarSabanas = $usuario->tienePermiso('habitaciones.gestionar_sabanas');
 ?>
 
-<div x-data="habitacionesApp(<?= $puedeVerTodas ? 'true' : 'false' ?>, <?= (int) $usuario->id ?>, <?= $puedeGestionarEstado ? 'true' : 'false' ?>, <?= $puedeAgregarNota ? 'true' : 'false' ?>, <?= $puedeInspeccionar ? 'true' : 'false' ?>, <?= $puedeGestionarEdificios ? 'true' : 'false' ?>, <?= $puedeRelimpiar ? 'true' : 'false' ?>, <?= $puedeMarcarNochero ? 'true' : 'false' ?>, '<?= htmlspecialchars($horaTarde, ENT_QUOTES, 'UTF-8') ?>', <?= $puedeMarcarDesocupada ? 'true' : 'false' ?>, <?= $puedeToallasAdicionales ? 'true' : 'false' ?>)"
+<div x-data="habitacionesApp(<?= $puedeVerTodas ? 'true' : 'false' ?>, <?= (int) $usuario->id ?>, <?= $puedeGestionarEstado ? 'true' : 'false' ?>, <?= $puedeAgregarNota ? 'true' : 'false' ?>, <?= $puedeInspeccionar ? 'true' : 'false' ?>, <?= $puedeGestionarEdificios ? 'true' : 'false' ?>, <?= $puedeRelimpiar ? 'true' : 'false' ?>, <?= $puedeMarcarNochero ? 'true' : 'false' ?>, '<?= htmlspecialchars($horaTarde, ENT_QUOTES, 'UTF-8') ?>', <?= $puedeMarcarDesocupada ? 'true' : 'false' ?>, <?= $puedeToallasAdicionales ? 'true' : 'false' ?>, <?= $puedeGestionarSabanas ? 'true' : 'false' ?>)"
      x-init="cargar()"
      @inspeccion-pre-entrega-registrada.window="onInspeccionRegistrada($event.detail)"
      @relimpieza-pedida.window="onRelimpiezaPedida($event.detail)">
@@ -272,7 +274,7 @@ $puedeToallasAdicionales = $usuario->tienePermiso('toallas.registrar_adicionales
                                                 <i data-lucide="edit-3" class="w-4 h-4"></i>
                                             </button>
                                         </template>
-                                        <template x-if="puedeGestionarEstado || puedeAgregarNota || puedeMarcarDesocupada || puedeToallasAdicionales">
+                                        <template x-if="puedeGestionarEstado || puedeAgregarNota || puedeMarcarDesocupada || puedeToallasAdicionales || puedeGestionarSabanas">
                                             <button @click.stop="abrirMenuEstado(hab)"
                                                     class="p-1 text-gray-400 hover:text-blue-600 transition"
                                                     title="Más opciones">
@@ -517,6 +519,97 @@ $puedeToallasAdicionales = $usuario->tienePermiso('toallas.registrar_adicionales
         </div>
     </template>
 
+    <!-- v7.28: ventana «Sábanas» de la pieza (menú ⋮). Opción «Cada N días» hasta una fecha (vencida vuelve a la del
+         hotel) y cambio manual para la próxima limpieza (o la que se está haciendo). Ver SabanasPiezaService. -->
+    <template x-if="modalSabanas.abierta">
+        <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" @click.self="cerrarSabanas()">
+            <div class="bg-white dark:bg-gray-800 rounded-xl max-w-sm w-full p-5 shadow-xl relative max-h-[90vh] overflow-y-auto">
+                <button @click="cerrarSabanas()" class="absolute top-4 right-4 min-h-[44px] min-w-[44px] -mt-3 -mr-3 flex items-center justify-center text-gray-500 hover:text-gray-700 dark:hover:text-gray-300" aria-label="Cerrar">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+                <h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1">Habitación <span x-text="modalSabanas.hab.numero"></span>: sábanas</h3>
+                <p class="text-sm text-gray-600 dark:text-gray-400 mb-4">
+                    Siempre se cambian cuando el huésped se va. Mientras sigue, cada cuántos días:
+                </p>
+
+                <form @submit.prevent="guardarOpcionSabanas()">
+                    <div class="space-y-2 mb-4" role="radiogroup" aria-label="Cada cuánto se cambian las sábanas">
+                        <template x-for="op in opcionesSabanasPieza" :key="op.clave">
+                            <button type="button" role="radio" :aria-checked="modalSabanas.form.opcion === op.id ? 'true' : 'false'"
+                                    @click="elegirOpcionSabanas(op.id)"
+                                    :class="modalSabanas.form.opcion === op.id ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800'"
+                                    class="w-full min-h-[52px] text-left rounded-xl border-2 p-3 flex items-start gap-3 transition">
+                                <span :class="modalSabanas.form.opcion === op.id ? 'border-blue-600' : 'border-gray-300 dark:border-gray-600'"
+                                      class="mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0">
+                                    <span x-show="modalSabanas.form.opcion === op.id" class="w-2.5 h-2.5 rounded-full bg-blue-600"></span>
+                                </span>
+                                <span>
+                                    <span class="block text-sm font-semibold text-gray-900 dark:text-gray-100" x-text="op.titulo"></span>
+                                    <span class="block text-xs text-gray-500 dark:text-gray-400" x-text="op.texto"></span>
+                                </span>
+                            </button>
+                        </template>
+                        <template x-if="modalSabanas.cargando">
+                            <p class="text-sm text-gray-500 dark:text-gray-400">Cargando opciones...</p>
+                        </template>
+                    </div>
+
+                    <div x-show="modalSabanas.form.opcion !== null">
+                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1" for="sabanas-hasta">Vigente hasta</label>
+                        <input id="sabanas-hasta" type="date" x-model="modalSabanas.form.hasta" :min="fechaMinimaNochero"
+                               class="w-full px-3 py-2 min-h-[44px] border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-blue-500">
+                        <div class="flex items-center gap-4 mt-1.5">
+                            <button type="button" @click="fijarVigenciaSabanas(7)" class="min-h-[32px] text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline">7 días</button>
+                            <button type="button" @click="fijarVigenciaSabanas(14)" class="min-h-[32px] text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline">14 días</button>
+                            <button type="button" @click="fijarVigenciaSabanas(30)" class="min-h-[32px] text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline">30 días</button>
+                        </div>
+                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Después de esa fecha vuelve sola a la del hotel.</p>
+                    </div>
+
+                    <p x-show="modalSabanas.error" class="mt-3 text-sm text-red-600 dark:text-red-400" x-text="modalSabanas.error"></p>
+
+                    <div class="mt-4 flex justify-end gap-2">
+                        <button type="submit" :disabled="modalSabanas.guardando || !cambioOpcionSabanas"
+                                class="min-h-[44px] px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg disabled:opacity-50">
+                            <span x-text="modalSabanas.guardando ? 'Guardando...' : 'Guardar'"></span>
+                        </button>
+                    </div>
+                </form>
+
+                <!-- Cambio manual: la próxima limpieza trae el ítem de sábanas. -->
+                <div class="mt-5 pt-4 border-t border-gray-200 dark:border-gray-700">
+                    <h4 class="text-sm font-semibold text-gray-900 dark:text-gray-100 mb-1">Cambio de sábanas manual</h4>
+                    <template x-if="modalSabanas.hab.sabanas_manual_pendiente">
+                        <div class="rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 p-3 space-y-2">
+                            <p class="text-sm text-amber-900 dark:text-amber-100">Pendiente: la próxima limpieza trae el cambio de sábanas.</p>
+                            <button type="button" @click="quitarSabanasManual()" :disabled="modalSabanas.guardandoManual"
+                                    class="min-h-[44px] px-4 text-sm font-medium rounded-lg bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50">
+                                <span x-text="modalSabanas.guardandoManual ? 'Quitando...' : 'Quitar cambio'"></span>
+                            </button>
+                        </div>
+                    </template>
+                    <template x-if="!modalSabanas.hab.sabanas_manual_pendiente">
+                        <div class="space-y-2">
+                            <p class="text-xs text-gray-500 dark:text-gray-400">Para la próxima limpieza. Si alguien la está limpiando ahora, se le suma a esa limpieza y le llega un aviso.</p>
+                            <button type="button" @click="agregarSabanasManual()" :disabled="modalSabanas.guardandoManual"
+                                    class="w-full min-h-[44px] px-4 text-sm font-semibold rounded-lg bg-amber-500 hover:bg-amber-600 text-white disabled:opacity-50 inline-flex items-center justify-center gap-2">
+                                <i data-lucide="bed-double" class="w-4 h-4"></i>
+                                <span x-text="modalSabanas.guardandoManual ? 'Agregando...' : 'Agregar cambio de sábanas'"></span>
+                            </button>
+                        </div>
+                    </template>
+                    <p x-show="modalSabanas.hab.sabanas_manual_el" class="text-xs text-gray-500 dark:text-gray-400 mt-2"
+                       x-text="'Último cambio manual: ' + formatearFechaCorta(modalSabanas.hab.sabanas_manual_el)"></p>
+                    <p x-show="modalSabanas.errorManual" class="mt-2 text-sm text-red-600 dark:text-red-400" x-text="modalSabanas.errorManual"></p>
+                </div>
+
+                <button type="button" @click="cerrarSabanas()" class="w-full min-h-[44px] mt-4 text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300">
+                    Cerrar
+                </button>
+            </div>
+        </div>
+    </template>
+
     <!-- Modal Cambiar Estado (menú contextual: marcar limpia/sucia, cliente no desea aseo).
          Modal centrado en vez de dropdown: la tarjeta tiene overflow-hidden (para la franja
          de estado con esquinas redondeadas) y recorta cualquier dropdown que se salga de
@@ -572,6 +665,15 @@ $puedeToallasAdicionales = $usuario->tienePermiso('toallas.registrar_adicionales
                                 </button>
                             </div>
                         </div>
+                    </template>
+                    <!-- v7.28 «Sábanas»: cada cuánto se cambian en esta pieza (hasta una fecha) y cambio manual. -->
+                    <template x-if="puedeGestionarSabanas && !formToallas.abierto">
+                        <button type="button" @click="abrirSabanas(modalAccionesEstado.hab)"
+                                class="w-full min-h-[44px] text-left px-4 rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 inline-flex items-center gap-2">
+                            <i data-lucide="bed-double" class="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0"></i>
+                            <span class="flex-1">Sábanas</span>
+                            <span x-show="modalAccionesEstado.hab.sabanas_manual_pendiente" class="text-xs font-medium text-amber-700 dark:text-amber-300">Cambio pendiente</span>
+                        </button>
                     </template>
                     <template x-if="puedeMarcarLimpia(modalAccionesEstado.hab)">
                         <button type="button" @click="marcarLimpia(modalAccionesEstado.hab)" :disabled="accionEstadoEnCurso"
@@ -652,8 +754,12 @@ $puedeToallasAdicionales = $usuario->tienePermiso('toallas.registrar_adicionales
 </div>
 
 <script>
-function habitacionesApp(puedeVerTodas, usuarioId, puedeGestionarEstado, puedeAgregarNota, puedeInspeccionar, puedeGestionarEdificios, puedeRelimpiar, puedeMarcarNochero, horaTarde, puedeMarcarDesocupada, puedeToallasAdicionales) {
+function habitacionesApp(puedeVerTodas, usuarioId, puedeGestionarEstado, puedeAgregarNota, puedeInspeccionar, puedeGestionarEdificios, puedeRelimpiar, puedeMarcarNochero, horaTarde, puedeMarcarDesocupada, puedeToallasAdicionales, puedeGestionarSabanas) {
     return {
+        // v7.28: ventana «Sábanas» (Supervisora y Recepción). Ver SabanasPiezaService. form.opcion null = la del hotel.
+        puedeGestionarSabanas: !!puedeGestionarSabanas,
+        modalSabanas: { abierta: false, hab: null, cargando: false, guardando: false, guardandoManual: false, error: '', errorManual: '', form: { opcion: null, hasta: '' } },
+        opcionesSabanas: [],
         // v7.28: «Pieza desocupada» (Recepción). Ver HabitacionService::marcarDesocupada().
         puedeMarcarDesocupada: !!puedeMarcarDesocupada,
         desocupadaEnCurso: false,
@@ -1123,6 +1229,157 @@ function habitacionesApp(puedeVerTodas, usuarioId, puedeGestionarEstado, puedeAg
             this.formToallas.abierto = false;
         },
 
+        // --- v7.28 «Sábanas» de la pieza ---
+        // Opciones de la ventana: la del hotel + las activas del catálogo (+ la que la pieza ya tiene, aunque se haya
+        // desactivado, para poder correrle la fecha).
+        get opcionesSabanasPieza() {
+            var hab = this.modalSabanas.hab;
+            if (!hab) return [];
+            var n = parseInt(hab.sabanas_cada_n_dias, 10) || 4;
+            var lista = [{ clave: 'hotel', id: null, titulo: 'La del hotel', texto: 'Cada ' + n + ' días desde la llegada del huésped.' }];
+            var ids = [];
+            this.opcionesSabanas.forEach(function (o) {
+                ids.push(o.id);
+                lista.push({ clave: 'o' + o.id, id: o.id, titulo: o.nombre, texto: 'Desde la llegada o desde el último cambio manual.' });
+            });
+            var actual = hab.sabanas_opcion;
+            if (actual && ids.indexOf(actual.id) === -1) {
+                lista.push({ clave: 'o' + actual.id, id: actual.id, titulo: 'Cada ' + actual.cada_n_dias + ' días', texto: 'Opción desactivada en Ajustes: vale hasta su fecha.' });
+            }
+            return lista;
+        },
+        get cambioOpcionSabanas() {
+            var hab = this.modalSabanas.hab;
+            if (!hab) return false;
+            var actual = hab.sabanas_opcion;
+            var f = this.modalSabanas.form;
+            if (f.opcion === null) return actual !== null && actual !== undefined;
+            return !actual || actual.id !== f.opcion || actual.hasta !== f.hasta;
+        },
+        async abrirSabanas(hab) {
+            this.cerrarMenuEstado();
+            var actual = hab.sabanas_opcion || null;
+            this.modalSabanas.hab = hab;
+            this.modalSabanas.form.opcion = actual ? actual.id : null;
+            this.modalSabanas.form.hasta = actual ? actual.hasta : '';
+            this.modalSabanas.error = '';
+            this.modalSabanas.errorManual = '';
+            this.modalSabanas.abierta = true;
+            this.$nextTick(function () { lucide.createIcons(); });
+            this.modalSabanas.cargando = true;
+            try {
+                var r = await apiFetch('/api/sabanas/opciones');
+                if (r && r.ok) {
+                    this.opcionesSabanas = r.data.opciones;
+                } else {
+                    this.modalSabanas.error = (r && r.error && r.error.mensaje) || 'No pudimos cargar las opciones.';
+                }
+            } catch (e) {
+                this.modalSabanas.error = 'No pudimos conectar con el servidor.';
+            } finally {
+                this.modalSabanas.cargando = false;
+            }
+        },
+        cerrarSabanas() {
+            this.modalSabanas.abierta = false;
+            this.modalSabanas.hab = null;
+        },
+        elegirOpcionSabanas(id) {
+            this.modalSabanas.form.opcion = id;
+            this.modalSabanas.error = '';
+            if (id !== null && !this.modalSabanas.form.hasta) this.fijarVigenciaSabanas(7);
+        },
+        // Hoy + N días con la fecha de Chile, igual que fijarVigenciaNochero.
+        fijarVigenciaSabanas(dias) {
+            var partes = window.hoyServidor().split('-').map(Number);
+            var d = new Date(partes[0], partes[1] - 1, partes[2]);
+            d.setDate(d.getDate() + dias);
+            var pad = function (n) { return String(n).padStart(2, '0'); };
+            this.modalSabanas.form.hasta = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+        },
+        formatearFechaCorta(iso) {
+            if (!iso) return '';
+            var p = String(iso).slice(0, 10).split('-');
+            return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : iso;
+        },
+        // Copia en la tarjeta lo que devolvió el servidor (la chapa «Sábanas hoy» incluida).
+        aplicarEstadoSabanas(hab, d) {
+            hab.toca_sabanas = !!d.toca_sabanas;
+            hab.sabanas_manual_pendiente = !!d.sabanas_manual_pendiente;
+            hab.sabanas_manual_el = d.sabanas_manual_el;
+            hab.sabanas_opcion = d.sabanas_opcion;
+            hab.sabanas_cada_n_dias = d.sabanas_cada_n_dias;
+        },
+        async guardarOpcionSabanas() {
+            var m = this.modalSabanas;
+            var hab = m.hab;
+            if (!hab || m.guardando) return;
+            if (m.form.opcion !== null && !m.form.hasta) { m.error = 'Elige hasta qué día vale esta opción.'; return; }
+            m.guardando = true;
+            m.error = '';
+            try {
+                var r = await apiPut('/api/habitaciones/' + hab.id + '/sabanas', { opcion_id: m.form.opcion, hasta: m.form.opcion === null ? null : m.form.hasta });
+                if (r && r.ok) {
+                    this.aplicarEstadoSabanas(hab, r.data);
+                    var texto = r.data.sabanas_opcion
+                        ? 'cada ' + r.data.sabanas_opcion.cada_n_dias + ' días hasta el ' + this.formatearFechaCorta(r.data.sabanas_opcion.hasta)
+                        : 'la del hotel';
+                    this.cerrarSabanas();
+                    this.mostrarAviso('Habitación ' + hab.numero + ': sábanas ' + texto + ' ✓');
+                } else {
+                    m.error = (r && r.error && r.error.mensaje) || 'No pudimos guardar, intenta de nuevo en un momento.';
+                }
+            } catch (e) {
+                m.error = 'No pudimos conectar con el servidor.';
+            } finally {
+                m.guardando = false;
+            }
+        },
+        async agregarSabanasManual() {
+            var m = this.modalSabanas;
+            var hab = m.hab;
+            if (!hab || m.guardandoManual) return;
+            m.guardandoManual = true;
+            m.errorManual = '';
+            try {
+                var r = await apiPost('/api/habitaciones/' + hab.id + '/sabanas/manual', {});
+                if (r && r.ok) {
+                    this.aplicarEstadoSabanas(hab, r.data);
+                    this.cerrarSabanas();
+                    this.mostrarAviso(r.data.sumado_a_limpieza
+                        ? 'Habitación ' + hab.numero + ': se sumó a la limpieza de ' + r.data.avisado_a + ' y le avisamos ✓'
+                        : 'Habitación ' + hab.numero + ': cambio de sábanas para la próxima limpieza ✓');
+                } else {
+                    m.errorManual = (r && r.error && r.error.mensaje) || 'No pudimos guardar, intenta de nuevo en un momento.';
+                }
+            } catch (e) {
+                m.errorManual = 'No pudimos conectar con el servidor.';
+            } finally {
+                m.guardandoManual = false;
+            }
+        },
+        async quitarSabanasManual() {
+            var m = this.modalSabanas;
+            var hab = m.hab;
+            if (!hab || m.guardandoManual) return;
+            m.guardandoManual = true;
+            m.errorManual = '';
+            try {
+                var r = await apiFetch('/api/habitaciones/' + hab.id + '/sabanas/manual', { method: 'DELETE' });
+                if (r && r.ok) {
+                    this.aplicarEstadoSabanas(hab, r.data);
+                    this.cerrarSabanas();
+                    this.mostrarAviso('Habitación ' + hab.numero + ': se quitó el cambio de sábanas');
+                } else {
+                    m.errorManual = (r && r.error && r.error.mensaje) || 'No pudimos quitarlo, intenta de nuevo en un momento.';
+                }
+            } catch (e) {
+                m.errorManual = 'No pudimos conectar con el servidor.';
+            } finally {
+                m.guardandoManual = false;
+            }
+        },
+
         // v7.28 «Toallas adicionales».
         abrirFormToallas() {
             this.formToallas.abierto = true;
@@ -1369,7 +1626,12 @@ function habitacionesApp(puedeVerTodas, usuarioId, puedeGestionarEstado, puedeAg
                                 desocupada: !!a.desocupada,
                                 desocupada_hora: a.desocupada_hora,
                                 cb_frontdesk_status: a.cb_frontdesk_status,
-                                toca_sabanas: a.toca_sabanas
+                                toca_sabanas: a.toca_sabanas,
+                                // v7.28: lo que usa la ventana «Sábanas» (un rol podría gestionarlas sin ver todas las piezas).
+                                sabanas_opcion: a.sabanas_opcion || null,
+                                sabanas_manual_pendiente: !!a.sabanas_manual_pendiente,
+                                sabanas_manual_el: a.sabanas_manual_el || null,
+                                sabanas_cada_n_dias: a.sabanas_cada_n_dias
                             };
                         });
                     }

@@ -975,7 +975,7 @@ final class AsignacionService
             // Cloudbeds (v7.15). Ver plan "asignaciones a días futuros".
             $sqlSin = 'SELECT h.id, h.numero, h.edificio, h.piso, h.estado, h.es_nochero, h.nochero_modo, h.nochero_hasta, h.cloudbeds_room_id,
                               ho.codigo AS hotel_codigo, ho.nombre AS hotel_nombre, ho.cloudbeds_property_id,
-                              ho.sabanas_cada_n_dias, th.nombre AS tipo_nombre
+                              ho.sabanas_cada_n_dias, th.nombre AS tipo_nombre, ' . SabanasService::SQL_COLUMNAS_PIEZA . '
                          FROM #__habitaciones h
                          JOIN #__hoteles ho ON ho.id = h.hotel_id
                          JOIN #__tipos_habitacion th ON th.id = h.tipo_habitacion_id
@@ -1029,6 +1029,7 @@ final class AsignacionService
             // Un día pasado no se filtra: esas columnas solo las usa filtrarPorReservas().
             foreach ($sinAsignar as &$fila) {
                 unset($fila['cloudbeds_room_id'], $fila['cloudbeds_property_id'], $fila['sabanas_cada_n_dias']);
+                $fila = SabanasService::quitarAux($fila);
             }
             unset($fila);
         }
@@ -1207,7 +1208,8 @@ final class AsignacionService
     {
         $sql = 'SELECT h.id, h.numero, h.edificio, h.piso, h.estado, h.es_nochero, h.nochero_modo, h.nochero_hasta,
                        h.cb_frontdesk_status, h.cloudbeds_room_id, ho.cloudbeds_property_id, ho.sabanas_cada_n_dias,
-                       ho.codigo AS hotel_codigo, ho.nombre AS hotel_nombre, th.nombre AS tipo_nombre, u.nombre AS asignada_a
+                       ho.codigo AS hotel_codigo, ho.nombre AS hotel_nombre, th.nombre AS tipo_nombre, u.nombre AS asignada_a,
+                       ' . SabanasService::SQL_COLUMNAS_PIEZA . '
                   FROM #__habitaciones h
                   JOIN #__hoteles ho ON ho.id = h.hotel_id
                   JOIN #__tipos_habitacion th ON th.id = h.tipo_habitacion_id
@@ -1238,6 +1240,7 @@ final class AsignacionService
         }
         foreach ($filas as &$fila) {
             unset($fila['cloudbeds_room_id'], $fila['cloudbeds_property_id'], $fila['sabanas_cada_n_dias']);
+            $fila = SabanasService::quitarAux($fila);
         }
         unset($fila);
         return $filas;
@@ -1254,7 +1257,9 @@ final class AsignacionService
      *    la PRUEBA)
      *
      * @param array<string, mixed> $fila hotel_codigo, hotel_nombre, cloudbeds_property_id,
-     *                                   cloudbeds_room_id y sabanas_cada_n_dias de la pieza
+     *                                   cloudbeds_room_id y sabanas_cada_n_dias de la pieza, más las de
+     *                                   SabanasService::SQL_COLUMNAS_PIEZA (v7.28: opción de la pieza
+     *                                   vigente ese día y último cambio manual)
      * @param array<string, array{nombre: string, piezas: array<string, array{tipo: string, llegada: ?string}>|null}> $porHotel
      *        lo ya consultado en esta vista, por código de hotel (se completa acá)
      */
@@ -1278,8 +1283,8 @@ final class AsignacionService
         }
         if ($pieza['tipo'] === OcupacionFuturaService::TIPO_SIGUE && $this->sabanas->tocaCambioSabanas(
             'stayover',
-            $pieza['llegada'],
-            (int) ($fila['sabanas_cada_n_dias'] ?? 4),
+            $this->sabanas->desde($pieza['llegada'], isset($fila['sabanas_manual_el']) ? (string) $fila['sabanas_manual_el'] : null),
+            $this->sabanas->nDias($fila, $fecha),
             $fecha
         )) {
             return self::TIPO_DIA_SABANAS;
@@ -1311,6 +1316,7 @@ final class AsignacionService
                 continue;
             }
             unset($fila['cloudbeds_room_id'], $fila['cloudbeds_property_id'], $fila['sabanas_cada_n_dias']);
+            $fila = SabanasService::quitarAux($fila);
             $fila['tipo_dia'] = $tipoDia;
             $resultado[] = $fila;
         }
@@ -1336,7 +1342,7 @@ final class AsignacionService
         $datos = [];
         foreach (Database::fetchAll(
             "SELECT h.id, h.cloudbeds_room_id, ho.codigo AS hotel_codigo, ho.nombre AS hotel_nombre,
-                    ho.cloudbeds_property_id, ho.sabanas_cada_n_dias
+                    ho.cloudbeds_property_id, ho.sabanas_cada_n_dias, " . SabanasService::SQL_COLUMNAS_PIEZA . "
                FROM #__habitaciones h
                JOIN #__hoteles ho ON ho.id = h.hotel_id
               WHERE h.id IN ({$marcas})",
@@ -1376,6 +1382,7 @@ final class AsignacionService
                     h.es_nochero, h.nochero_modo, h.nochero_hasta, h.es_espacio_comun, h.cb_ocupada, h.nochero_ultima_reversion,
                     h.cloudbeds_room_name, h.desocupada_at,
                     ho.codigo AS hotel_codigo, ho.sabanas_cada_n_dias, th.nombre AS tipo_nombre,
+                    " . SabanasService::SQL_COLUMNAS_PIEZA . ",
                     (h.estado = 'en_progreso' AND EXISTS (SELECT 1 FROM #__ejecuciones_checklist ec
                              WHERE ec.asignacion_id = a.id AND ec.usuario_id = a.usuario_id
                                AND ec.estado = 'en_progreso')) AS en_curso_propia

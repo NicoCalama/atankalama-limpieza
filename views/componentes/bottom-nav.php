@@ -32,7 +32,9 @@ if ($usuario->tieneAlgunPermiso(['habitaciones.ver_asignadas_propias', 'habitaci
     $items[] = [
         'ruta' => '/habitaciones',
         'icono' => 'clipboard-list',
-        'label' => 'Habitaciones',
+        // v7.28: nombres cortos en la barra del celular (Nicolás, 17/11/2026: con 8 botones se cortaban «Habit…»,
+        // «Inspe…», «Asign…»). El menú lateral y el título de cada pantalla siguen con el nombre completo.
+        'label' => 'Piezas',
         'activo' => str_starts_with($rutaActual, '/habitaciones'),
     ];
 }
@@ -45,7 +47,7 @@ if ($usuario->tienePermiso('auditoria.ver_bandeja')) {
     $items[] = [
         'ruta' => '/auditoria',
         'icono' => 'shield-check',
-        'label' => 'Inspección',
+        'label' => 'Inspec.',
         'activo' => str_starts_with($rutaActual, '/auditoria'),
     ];
 }
@@ -70,7 +72,7 @@ if ($usuario->tienePermiso('asignaciones.asignar_manual')) {
     $items[] = [
         'ruta' => '/asignaciones',
         'icono' => 'users',
-        'label' => 'Asignaciones',
+        'label' => 'Asignar',
         'activo' => str_starts_with($rutaActual, '/asignaciones'),
     ];
 }
@@ -88,29 +90,32 @@ if ($usuario->tienePermiso('espacios.ver')) {
     ];
 }
 
-// v7.28 (pedido del 16/11/2026): Reportes sale de Ajustes a su propio botón, que abre RRHH y Operaciones.
-// Con él Supervisora y Admin quedan con 8 botones + Salir (~41 px cada uno en 375 px).
-if ($usuario->tienePermiso('reportes.ver')) {
-    $items[] = [
-        'tipo' => 'menu',
-        'ruta' => '/reportes',
-        'icono' => 'bar-chart-3',
-        'label' => 'Reportes',
-        'activo' => str_starts_with($rutaActual, '/reportes'),
-        'hijos' => [
-            ['ruta' => '/reportes', 'label' => 'RRHH', 'icono' => 'users', 'detalle' => 'KPIs, mensual, bono, horas extras', 'activo' => $rutaActual === '/reportes'],
-            ['ruta' => '/reportes/operaciones', 'label' => 'Operaciones', 'icono' => 'layers', 'detalle' => 'Toallas', 'activo' => str_starts_with($rutaActual, '/reportes/operaciones')],
-        ],
-    ];
-}
-
-// Ajustes — visible para todos
-$items[] = [
+// Ajustes — visible para todos. v7.28 (pedido del 16/11/2026): Reportes sale de Ajustes y se divide en RRHH y
+// Operaciones; en el celular, quien los ve tiene un botón «Más» (+) que abre la lista Reportes RRHH, Reportes
+// Operaciones y Ajustes (Nicolás, 17/11/2026), así la barra queda en 7 botones + Salir. Sin reportes.ver, Ajustes
+// sigue como botón directo.
+$ajustes = [
     'ruta' => '/ajustes',
     'icono' => 'settings',
     'label' => 'Ajustes',
     'activo' => str_starts_with($rutaActual, '/ajustes'),
 ];
+if ($usuario->tienePermiso('reportes.ver')) {
+    $items[] = [
+        'tipo' => 'menu',
+        'ruta' => '/reportes',
+        'icono' => 'plus',
+        'label' => 'Más',
+        'activo' => str_starts_with($rutaActual, '/reportes') || $ajustes['activo'],
+        'hijos' => [
+            ['ruta' => '/reportes', 'label' => 'Reportes · RRHH', 'icono' => 'bar-chart-3', 'detalle' => 'KPIs, mensual, bono, horas extras', 'activo' => $rutaActual === '/reportes'],
+            ['ruta' => '/reportes/operaciones', 'label' => 'Reportes · Operaciones', 'icono' => 'layers', 'detalle' => 'Toallas', 'activo' => str_starts_with($rutaActual, '/reportes/operaciones')],
+            ['ruta' => '/ajustes', 'label' => 'Ajustes', 'icono' => 'settings', 'detalle' => 'Usuarios, turnos, checklists y más', 'activo' => $ajustes['activo']],
+        ],
+    ];
+} else {
+    $items[] = $ajustes;
+}
 
 ?>
 

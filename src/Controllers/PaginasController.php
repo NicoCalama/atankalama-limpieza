@@ -208,7 +208,8 @@ final class PaginasController
         // v7.3: la página suma la pestaña «Listas» (listas de selección); v7.27: «Tareas» (catálogo de áreas beta).
         // Entra quien puede editar alguna de las tres, o solo ver las tareas.
         if (!$request->usuario->tienePermiso('checklists.editar') && !$request->usuario->tienePermiso('listas.editar')
-            && !$request->usuario->tienePermiso('tareas.editar') && !$request->usuario->tienePermiso('tareas.ver')) {
+            && !$request->usuario->tienePermiso('tareas.editar') && !$request->usuario->tienePermiso('tareas.ver')
+            && !$request->usuario->tienePermiso('sabanas.editar_opciones')) { // v7.28: pestaña Sábanas
             return self::redirect('/ajustes');
         }
         return View::conLayout('ajustes-checklists', [

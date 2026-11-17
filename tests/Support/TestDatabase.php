@@ -83,6 +83,11 @@ final class TestDatabase
                 );
             }
         }
+
+        // Opciones de sábanas por pieza (v7.28): igual que scripts/seed.php.
+        foreach (require $seedDir . '/sabanas_opciones.php' as $n) {
+            Database::execute('INSERT INTO #__sabanas_opciones (cada_n_dias) VALUES (?)', [$n]);
+        }
     }
 
     /** Id de una opción de lista sembrada (v7.3), para los tests que rechazan, saltan o reasignan. */

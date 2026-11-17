@@ -180,6 +180,11 @@ final class AuditoriaService
 
             $this->habitaciones->cambiarEstado($habitacionId, $nuevoEstadoHab, $auditorId, $origenCambio);
 
+            // v7.28: si esta limpieza hizo un cambio de sábanas manual, la re-limpieza lo vuelve a traer.
+            if ($veredicto === Auditoria::VEREDICTO_RECHAZADO) {
+                SabanasPiezaService::reabrirManualTrasRechazo($habitacionId, $ejecucion->id);
+            }
+
             return [$auditoriaId, $ejecucion];
         });
 

@@ -216,6 +216,10 @@ CREATE TABLE #__habitaciones (
     nota_recepcion_at       VARCHAR(30),
     desocupada_at           VARCHAR(30),                          -- v7.28: «Pieza desocupada» (ver schema SQLite)
     desocupada_por          INT,
+    sabanas_opcion_id       INT,                                  -- v7.28: sábanas por pieza (ver schema SQLite)
+    sabanas_opcion_hasta    VARCHAR(10),
+    sabanas_manual_pendiente TINYINT NOT NULL DEFAULT 0 CHECK (sabanas_manual_pendiente IN (0, 1)),
+    sabanas_manual_el       VARCHAR(10),
     -- Posición manual de la bandeja de auditoría (drag&drop de la supervisora); NULL = sin orden manual.
     auditoria_orden         INT,
     created_at              VARCHAR(30) NOT NULL DEFAULT (CONCAT(REPLACE(UTC_TIMESTAMP(3), ' ', 'T'), 'Z')),
@@ -855,6 +859,17 @@ CREATE TABLE #__toallas_adicionales (
     KEY idx_toallas_adicionales_hab (habitacion_id, created_at),
     FOREIGN KEY (habitacion_id) REFERENCES #__habitaciones(id) ON DELETE RESTRICT,
     FOREIGN KEY (usuario_id) REFERENCES #__usuarios(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- v7.28: opciones «Cada N días» de sábanas por pieza (ver schema SQLite).
+CREATE TABLE #__sabanas_opciones (
+    id               INT AUTO_INCREMENT PRIMARY KEY,
+    cada_n_dias      INT NOT NULL UNIQUE CHECK (cada_n_dias BETWEEN 1 AND 30),
+    activo           TINYINT NOT NULL DEFAULT 1 CHECK (activo IN (0, 1)),
+    creado_por       INT NULL,
+    created_at       VARCHAR(30) NOT NULL DEFAULT (CONCAT(REPLACE(UTC_TIMESTAMP(3), ' ', 'T'), 'Z')),
+    updated_at       VARCHAR(30) NOT NULL DEFAULT (CONCAT(REPLACE(UTC_TIMESTAMP(3), ' ', 'T'), 'Z')),
+    FOREIGN KEY (creado_por) REFERENCES #__usuarios(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================================

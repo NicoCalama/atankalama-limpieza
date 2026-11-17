@@ -91,7 +91,7 @@ final class HabitacionService
         }
 
         $sql = 'SELECT h.*, ho.codigo AS hotel_codigo, ho.nombre AS hotel_nombre, th.nombre AS tipo_nombre,
-                       ho.sabanas_cada_n_dias, ua.nombre AS asignado_a_nombre
+                       ho.sabanas_cada_n_dias, ua.nombre AS asignado_a_nombre, ' . SabanasService::SQL_COLUMNAS_PIEZA . '
                   FROM #__habitaciones h
                   JOIN #__hoteles ho ON ho.id = h.hotel_id
                   JOIN #__tipos_habitacion th ON th.id = h.tipo_habitacion_id
@@ -977,7 +977,9 @@ final class HabitacionService
           LEFT JOIN #__usuarios u ON u.id = al.usuario_id
               WHERE al.entidad = 'habitacion' AND al.entidad_id = ?
                 AND al.accion IN ('habitacion.cambiar_estado', 'habitacion.agregar_nota',
-                                  'habitacion.marcar_desocupada', 'habitacion.quitar_desocupada')
+                                  'habitacion.marcar_desocupada', 'habitacion.quitar_desocupada',
+                                  'habitacion.sabanas_opcion', 'habitacion.sabanas_manual_agregar',
+                                  'habitacion.sabanas_manual_quitar')
               ORDER BY al.id DESC
               LIMIT {$limite}",
             [$id]
@@ -1000,9 +1002,12 @@ final class HabitacionService
                 }
             }
             // v7.28: «Pieza desocupada» sale como un aviso de Recepción más (mismo renglón que el mensaje a la mucama).
+            // v7.28: lo de sábanas (opción de la pieza y cambio manual) también, con el texto que dejó el servicio.
             $avisoDesocupada = match ($fila['accion']) {
                 'habitacion.marcar_desocupada' => 'Avisó «Pieza desocupada»',
                 'habitacion.quitar_desocupada' => 'Quitó «Pieza desocupada»',
+                'habitacion.sabanas_opcion', 'habitacion.sabanas_manual_agregar', 'habitacion.sabanas_manual_quitar'
+                    => (string) ($detalles['texto'] ?? 'Cambió las sábanas'),
                 default => null,
             };
             if ($avisoDesocupada !== null) {

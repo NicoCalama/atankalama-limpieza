@@ -244,6 +244,15 @@ CREATE TABLE habitaciones (
     -- limpieza o con «Marcar limpia». No cambia el estado ni se avisa a Cloudbeds. Ver HabitacionService::marcarDesocupada().
     desocupada_at           TEXT,                             -- cuándo se marcó (ISO UTC); NULL = sin marca
     desocupada_por          INTEGER,                          -- quién la marcó (sin FK: columna agregada después)
+    -- v7.28: sábanas por pieza (menú ⋮ de la tarjeta → «Sábanas»). Sin FK: columnas agregadas después.
+    --  · opción del catálogo sabanas_opciones («Cada N días») vigente hasta sabanas_opcion_hasta inclusive; vencida
+    --    (o sin opción) vale la regla del hotel (hoteles.sabanas_cada_n_dias). Se calcula al leer, sin cron.
+    --  · cambio manual: sabanas_manual_pendiente = 1 → la próxima limpieza trae el ítem de sábanas; al terminarla se
+    --    apaga y sabanas_manual_el guarda el día, desde el que se cuenta el próximo cambio. Ver SabanasPiezaService.
+    sabanas_opcion_id       INTEGER,
+    sabanas_opcion_hasta    TEXT,                             -- último día vigente (YYYY-MM-DD)
+    sabanas_manual_pendiente INTEGER NOT NULL DEFAULT 0 CHECK (sabanas_manual_pendiente IN (0, 1)),
+    sabanas_manual_el       TEXT,                             -- día (YYYY-MM-DD) del último cambio manual hecho
     -- Posición manual de la bandeja de auditoría (drag&drop de la supervisora); NULL = sin orden manual.
     auditoria_orden         INTEGER,
     created_at              TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
@@ -938,6 +947,18 @@ CREATE TABLE toallas_adicionales (
 CREATE INDEX idx_toallas_adicionales_created ON toallas_adicionales(created_at);
 CREATE INDEX idx_toallas_adicionales_hab ON toallas_adicionales(habitacion_id, created_at);
 CREATE UNIQUE INDEX idx_toallas_adicionales_idem ON toallas_adicionales(idempotency_key);
+
+-- v7.28: opciones «Cada N días» para elegir por pieza (Ajustes → Checklists y listas → Sábanas). Parte con 5 y 7.
+-- No se borran: desactivar solo la saca del selector y las piezas que ya la tienen la usan hasta su fecha.
+CREATE TABLE sabanas_opciones (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    cada_n_dias      INTEGER NOT NULL UNIQUE CHECK (cada_n_dias BETWEEN 1 AND 30),
+    activo           INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0, 1)),
+    creado_por       INTEGER,
+    created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    FOREIGN KEY (creado_por) REFERENCES usuarios(id) ON DELETE SET NULL
+);
 
 -- ============================================================================
 -- FIN DEL SCHEMA

@@ -424,6 +424,18 @@ require_once __DIR__ . '/componentes/badge-estado.php';
                         </div>
                     </template>
 
+                    <!-- v7.28: Supervisora o Recepción sumaron un cambio de sábanas a esta limpieza. -->
+                    <template x-if="avisoSabanasAgregadas">
+                        <div class="rounded-xl p-4 border bg-amber-50 dark:bg-amber-900/20 border-amber-300 dark:border-amber-700 flex items-start gap-3" role="status">
+                            <i data-lucide="bed-double" class="w-5 h-5 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5"></i>
+                            <p class="flex-1 text-sm text-amber-900 dark:text-amber-100">Se agregó un cambio de sábanas a esta limpieza. Márcalo en la lista para poder terminar.</p>
+                            <button type="button" @click="avisoSabanasAgregadas = false" aria-label="Cerrar aviso"
+                                    class="min-h-[44px] min-w-[44px] -m-2 flex items-center justify-center text-amber-700 dark:text-amber-300">
+                                <i data-lucide="x" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </template>
+
                     <?php include __DIR__ . '/componentes/progreso-checklist.php'; ?>
 
                     <!-- Lista de items -->
@@ -721,6 +733,7 @@ function habitacionDetalleApp(habitacionId, usuarioId) {
         errorMotivosSaltar: '',
         sinConexion: !navigator.onLine,
         cola: [],
+        avisoSabanasAgregadas: false, // v7.28: se sumó un cambio de sábanas a la limpieza en curso
         errorPermanente: false,
         _procesandoCola: false,
 
@@ -1266,6 +1279,37 @@ function habitacionDetalleApp(habitacionId, usuarioId) {
             window.addEventListener('offline', function () {
                 self.sinConexion = true;
             });
+            // v7.28: Supervisora o Recepción pueden sumar un cambio de sábanas a la limpieza en curso. Se revisa al
+            // volver a la app y cada minuto; el aviso push lleva a esta misma pantalla.
+            document.addEventListener('visibilitychange', function () {
+                if (document.visibilityState === 'visible') self.refrescarChecklist();
+            });
+            setInterval(function () {
+                if (document.visibilityState === 'visible') self.refrescarChecklist();
+            }, 60000);
+        },
+
+        // v7.28: relee la limpieza en curso; si ahora lleva cambio de sábanas, trae el ítem nuevo y avisa. Solo con la
+        // cola local vacía y nada guardándose, para no pisar marcas que todavía no llegan al servidor.
+        async refrescarChecklist() {
+            if (!this.ejecucion || !this.puedeEditar || this.sinConexion || this.completando || this.cola.length > 0) return;
+            if (this.items.some(function (it) { return it._guardando; })) return;
+            try {
+                var r = await apiFetch('/api/ejecuciones/' + this.ejecucion.id);
+                if (!r || !r.ok || !r.data || !r.data.ejecucion) return;
+                var antes = !!this.ejecucion.con_cambio_sabanas;
+                var ahora = !!r.data.ejecucion.con_cambio_sabanas;
+                // Mientras esperaba pudo tocarse un ítem: si algo se está guardando, se reintenta en el próximo minuto.
+                if (antes === ahora || this.cola.length > 0 || this.completando
+                    || this.items.some(function (it) { return it._guardando; })) return;
+                this.ejecucion = r.data.ejecucion;
+                this.items = (r.data.items || []).map(function (it) { it._guardando = false; it._error = null; return it; });
+                this.progreso = r.data.progreso;
+                this.avisoSabanasAgregadas = ahora;
+                this.$nextTick(function () { lucide.createIcons(); });
+            } catch (e) {
+                // Sin señal: se vuelve a intentar en el próximo minuto.
+            }
         },
 
         // «Habitación terminada» termina al tiro, sin ventana de confirmación (v7.10.1, pedido de
@@ -1285,6 +1329,11 @@ function habitacionDetalleApp(habitacionId, usuarioId) {
                     return;
                 }
                 // Rechazo real del servidor (ej. checklist incompleto): sí hay que avisar.
+                // v7.28: si faltan ítems puede ser que se haya sumado el cambio de sábanas: se relee el checklist.
+                if (json && json.error && json.error.codigo === 'CHECKLIST_INCOMPLETO') {
+                    this.completando = false;
+                    await this.refrescarChecklist();
+                }
                 alert((json && json.error && json.error.mensaje) || 'No pudimos completar.');
             } catch (e) {
                 // Falla de red/timeout, no un rechazo del servidor — el POST puede haber

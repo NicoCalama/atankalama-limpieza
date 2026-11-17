@@ -17,6 +17,10 @@ return [
     // Las toallas que se dejan al aprobar la pre-entrega van con revision_entrega.registrar (sin permiso aparte).
     ['toallas.registrar_adicionales', 'Registrar toallas adicionales entregadas para una pieza (menú ⋮ de la tarjeta)', 'Toallas', 'global'],
     ['toallas.registrar_recuperadas', 'Anotar las toallas recuperadas de la pieza al inspeccionarla', 'Toallas', 'global'],
+    // v7.28 (pedido del 16/11/2026): opción de sábanas por pieza («Cada N días» hasta una fecha) y cambio manual.
+    ['habitaciones.gestionar_sabanas', 'Elegir cada cuánto se cambian las sábanas de una pieza y agregar/quitar un cambio manual (menú ⋮ de la tarjeta → «Sábanas»)', 'Habitaciones', 'global'],
+    // v7.28: catálogo de esas opciones (Ajustes → Checklists y listas → Sábanas), sin poder editar los checklists.
+    ['sabanas.editar_opciones', 'Agregar y activar/desactivar las opciones «Cada N días» de sábanas por pieza (Ajustes → Checklists y listas → Sábanas)', 'Habitaciones', 'global'],
     ['habitaciones.ver_desocupada','Ver «Pieza desocupada»: el número de la pieza en rojo en las tarjetas que ya ve (Habitaciones e Inicio)', 'Habitaciones', 'global'],
     // v7: antes alcanzaba con habitaciones.ver_todas, así que Recepción también podía crear y borrar edificios.
     ['habitaciones.gestionar_edificios', 'Crear, editar y borrar edificios y asignar las habitaciones a edificio y piso (Ajustes → Edificios y Mapeo)', 'Habitaciones', 'global'],

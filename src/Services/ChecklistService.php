@@ -1234,6 +1234,17 @@ final class ChecklistService
                     409
                 );
             }
+            // v7.28: Supervisora o Recepción pudieron sumar un cambio de sábanas justo ahora (entre el cálculo de
+            // arriba y este candado): se vuelve a mirar, para no darlo por hecho sin que se marque el ítem.
+            $ejecActual = $this->obtenerEjecucion($ejecucionId);
+            if ($ejecActual !== null && $ejecActual->conCambioSabanas && !$ejec->conCambioSabanas
+                && $this->calcularProgreso($ejecActual)['obligatorios_pendientes'] > 0) {
+                throw new ChecklistException(
+                    'CHECKLIST_INCOMPLETO',
+                    'Se agregó un cambio de sábanas a esta limpieza: márcalo para poder terminar.',
+                    409
+                );
+            }
             $cerradas = Database::execute(
                 "UPDATE #__ejecuciones_checklist
                     SET estado = 'completada',
@@ -1247,6 +1258,8 @@ final class ChecklistService
             $this->habitaciones->cambiarEstado($ejec->habitacionId, Habitacion::ESTADO_COMPLETADA_PENDIENTE_AUDITORIA, $usuarioId, 'ui');
             // La limpieza completa que pedía la salida de un bloqueo (v7.8) ya se hizo.
             self::apagarLimpiezaCompletaPendiente($ejec->habitacionId);
+            // v7.28: y el cambio de sábanas manual, si esta limpieza llevó sábanas.
+            self::apagarSabanasManual($ejec->habitacionId, $ejecucionId);
         });
 
         // Áreas comunes pasan por la misma auditoría que las piezas de huésped —
@@ -1390,6 +1403,7 @@ final class ChecklistService
 
             $this->habitaciones->cambiarEstado($habitacionId, Habitacion::ESTADO_COMPLETADA_PENDIENTE_AUDITORIA, $actorId, 'ui');
             self::apagarLimpiezaCompletaPendiente($habitacionId);
+            self::apagarSabanasManual($habitacionId);
 
             // Mismo criterio que completar(): la nota era para esta limpieza, y aunque haya
             // sido un atajo administrativo, ya cumplió su propósito.
@@ -1757,7 +1771,7 @@ final class ChecklistService
         }
         $fila = Database::fetchOne(
             'SELECT h.cb_frontdesk_status, h.cb_arrival_date, h.cb_ocupacion_sync_at, h.limpieza_completa_pendiente,
-                    ho.sabanas_cada_n_dias
+                    ho.sabanas_cada_n_dias, ' . SabanasService::SQL_COLUMNAS_PIEZA . '
                FROM #__habitaciones h
                JOIN #__hoteles ho ON ho.id = h.hotel_id
               WHERE h.id = ?',
@@ -1776,6 +1790,23 @@ final class ChecklistService
             'UPDATE #__habitaciones SET limpieza_completa_pendiente = 0 WHERE id = ? AND limpieza_completa_pendiente = 1',
             [$habitacionId]
         );
+    }
+
+    /**
+     * v7.28: el cambio de sábanas manual pendiente se hizo: se apaga y se guarda el día, desde el que se cuenta el
+     * próximo cambio. Con $ejecucionId solo si esa limpieza llevó sábanas (al terminarla); sin él, siempre («Marcar
+     * limpia» lo da por hecho, igual que la limpieza completa tras un bloqueo).
+     */
+    private static function apagarSabanasManual(int $habitacionId, ?int $ejecucionId = null): void
+    {
+        $sql = 'UPDATE #__habitaciones SET sabanas_manual_pendiente = 0, sabanas_manual_el = ?
+                 WHERE id = ? AND sabanas_manual_pendiente = 1';
+        $params = [date('Y-m-d'), $habitacionId];
+        if ($ejecucionId !== null) {
+            $sql .= ' AND EXISTS (SELECT 1 FROM #__ejecuciones_checklist ec WHERE ec.id = ? AND ec.con_cambio_sabanas = 1)';
+            $params[] = $ejecucionId;
+        }
+        Database::execute($sql, $params);
     }
 
     /**

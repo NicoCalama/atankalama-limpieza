@@ -26,6 +26,7 @@ Database::transaction(function () use ($seedDir) {
     seedCatalogos($seedDir);
     seedMotivosRevisionEntrega($seedDir);
     seedListasOpciones($seedDir);
+    seedSabanasOpciones($seedDir);
     seedChecklistTemplates($seedDir);
     seedAdminInicial();
 });
@@ -146,6 +147,16 @@ function seedListasOpciones(string $seedDir): void
         }
     }
     echo "  listas_opciones: " . $total . "\n";
+}
+
+/** v7.28: opciones «Cada N días» de sábanas por pieza (5 y 7). */
+function seedSabanasOpciones(string $seedDir): void
+{
+    $dias = require $seedDir . '/sabanas_opciones.php';
+    foreach ($dias as $n) {
+        Database::execute('INSERT OR IGNORE INTO #__sabanas_opciones (cada_n_dias) VALUES (?)', [$n]);
+    }
+    echo "  sabanas_opciones: " . count($dias) . "\n";
 }
 
 function seedChecklistTemplates(string $seedDir): void

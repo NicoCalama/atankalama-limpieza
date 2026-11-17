@@ -27,6 +27,7 @@ use Atankalama\Limpieza\Controllers\PaginasController;
 use Atankalama\Limpieza\Controllers\RolesController;
 use Atankalama\Limpieza\Controllers\PushController;
 use Atankalama\Limpieza\Controllers\RevisionEntregaController;
+use Atankalama\Limpieza\Controllers\SabanasController;
 use Atankalama\Limpieza\Controllers\SistemaController;
 use Atankalama\Limpieza\Controllers\TareasController;
 use Atankalama\Limpieza\Controllers\TicketsController;
@@ -230,6 +231,31 @@ final class Kernel
         $router->post('/api/habitaciones/{id}/toallas-adicionales', [$habitaciones, 'toallasAdicionales'], [
             $authCheck,
             new PermissionCheck('toallas.registrar_adicionales'),
+        ]);
+        // v7.28: sábanas por pieza (opción «Cada N días» hasta una fecha) y cambio manual. Ver SabanasPiezaService.
+        $sabanas = new SabanasController();
+        $router->put('/api/habitaciones/{id}/sabanas', [$sabanas, 'elegirOpcion'], [
+            $authCheck,
+            new PermissionCheck('habitaciones.gestionar_sabanas'),
+        ]);
+        $router->post('/api/habitaciones/{id}/sabanas/manual', [$sabanas, 'agregarManual'], [
+            $authCheck,
+            new PermissionCheck('habitaciones.gestionar_sabanas'),
+        ]);
+        $router->delete('/api/habitaciones/{id}/sabanas/manual', [$sabanas, 'quitarManual'], [
+            $authCheck,
+            new PermissionCheck('habitaciones.gestionar_sabanas'),
+        ]);
+        // Catálogo de opciones: leer las activas, con sesión (ventana de la tarjeta); con ?todas=1 y para editar,
+        // sabanas.editar_opciones (Ajustes → Checklists y listas → Sábanas; lo re-chequea el controlador).
+        $router->get('/api/sabanas/opciones', [$sabanas, 'listarOpciones'], [$authCheck]);
+        $router->post('/api/sabanas/opciones', [$sabanas, 'crearOpcion'], [
+            $authCheck,
+            new PermissionCheck('sabanas.editar_opciones'),
+        ]);
+        $router->put('/api/sabanas/opciones/{id}', [$sabanas, 'actualizarOpcion'], [
+            $authCheck,
+            new PermissionCheck('sabanas.editar_opciones'),
         ]);
 
         // Edificios
