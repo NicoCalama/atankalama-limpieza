@@ -54,6 +54,25 @@ Formato: `codigo | descripcion | categoria | scope`
 | `habitaciones.gestionar_edificios` | Crear, editar y borrar edificios y asignar las habitaciones a edificio y piso (Ajustes → Edificios y Mapeo). v7: antes alcanzaba con `habitaciones.ver_todas`, así que Recepción veía la pantalla y podía crear y borrar edificios. Supervisora y Admin; en prod lo conserva todo rol que tenía `ver_todas` menos Recepción (decisión de Nicolás, 05/10/2026) | Habitaciones | global |
 | `habitaciones.configurar_hora_tarde` | v7.23: cambiar la hora de la tarde (Ajustes → Hora de la tarde; 16:00 por defecto): desde ahí las piezas Día/Noche vuelven a sucias para su segundo aseo. Solo Admin (decisión de Nicolás, 10/11/2026). Ver [nocheros.md](nocheros.md) | Habitaciones | global |
 | `habitaciones.ver_prueba` | Ver y usar la habitación de prueba «PRUEBA» de cada hotel (v7.5: sin Cloudbeds, fuera de KPIs y avisos). Sin el permiso no aparece en ninguna lista, y solo se le asigna a quien lo tiene. Solo Admin por defecto (decisión de Nicolás, 10/10/2026); se le puede dar a otro rol para una capacitación. Ver [habitacion-prueba.md](habitacion-prueba.md) | Habitaciones | global |
+| `habitaciones.marcar_desocupada` | v7.28: marcar o quitar «Pieza desocupada» desde el menú ⋮ de la tarjeta (el huésped ya dejó la pieza; el número se pone rojo). Solo avisa: no cambia el estado ni escribe en Cloudbeds. Recepción y Admin (pedido del 16/11/2026). Ver [habitaciones.md](habitaciones.md) §8.2 | Habitaciones | global |
+| `habitaciones.ver_desocupada` | v7.28: ver «Pieza desocupada» (el número en rojo) en las tarjetas que ya ve (Habitaciones e Inicio de quien limpia). Sin él, el dato no sale del servidor. Admin, Supervisora, Recepción, Aseo y Apoyo (Nicolás pidió los dos permisos, 17/11/2026) | Habitaciones | global |
+| `habitaciones.gestionar_sabanas` | v7.28: elegir cada cuánto se cambian las sábanas de una pieza (opción «Cada N días» hasta una fecha) y agregar o quitar un cambio manual (menú ⋮ de la tarjeta → «Sábanas»). Supervisora, Recepción y Admin. Ver [habitaciones.md](habitaciones.md) §8.3 | Habitaciones | global |
+| `sabanas.editar_opciones` | v7.28: agregar y activar/desactivar las opciones «Cada N días» (Ajustes → Checklists y listas → Sábanas), sin poder editar los checklists. Supervisora y Admin (decisión de Nicolás, 17/11/2026). Ver [ajustes.md](ajustes.md) §2.4 | Habitaciones | global |
+
+Migraciones: `scripts/migrate-add-pieza-desocupada.php` (los dos de «Pieza desocupada») y
+`scripts/migrate-add-sabanas-por-pieza.php` (los dos de sábanas); crean el permiso y lo conceden a los roles de arriba.
+
+### 2.1.1 Toallas (v7.28)
+
+Conteo de toallas para cruzar lo que entrega Recepción con lo que se recupera de la pieza (Reportes → Operaciones →
+Toallas). Las toallas que se dejan al aprobar la pre-entrega van con `revision_entrega.registrar`, sin permiso aparte.
+
+| Código | Descripción | Categoría | Scope |
+|---|---|---|---|
+| `toallas.registrar_adicionales` | Registrar toallas adicionales entregadas para una pieza (menú ⋮ de la tarjeta → «Toallas adicionales», 1 a 50). Recepción y Admin | Toallas | global |
+| `toallas.registrar_recuperadas` | Anotar las toallas recuperadas de la pieza al inspeccionarla (campo opcional antes del veredicto; sin el permiso, el servidor responde 403 si se mandan). Supervisora y Admin | Toallas | global |
+
+Migración `scripts/migrate-add-toallas.php`.
 
 ### 2.2 Checklists (templates)
 
@@ -229,6 +248,7 @@ Los 5 roles vienen precargados por seeder. Son **editables** desde Ajustes — s
 Permisos por defecto:
 - `habitaciones.ver_asignadas_propias`
 - `habitaciones.marcar_completada`
+- `habitaciones.ver_desocupada` (v7.28: ve el número rojo de «Pieza desocupada»)
 - `tickets.crear`
 - `tickets.ver_propios`
 - `copilot.usar_nivel_1_consultas`
@@ -266,6 +286,10 @@ Permisos por defecto (incluye todo lo de Aseo excepto los `_propios` reemplazado
 - `alertas.recibir_predictivas` (también recibe el aviso de un NO de la inspección pre-entrega)
 - `revision_entrega.configurar` (v7: qué hace un NO de la inspección pre-entrega; los motivos, desde la v7.3, con `listas.editar`, que la Supervisora no tiene)
 - `habitaciones.gestionar_edificios` (v7: Ajustes → Edificios y Mapeo)
+- `habitaciones.ver_desocupada` (v7.28)
+- `habitaciones.gestionar_sabanas` (v7.28: sábanas por pieza y cambio manual)
+- `sabanas.editar_opciones` (v7.28: opciones «Cada N días» en Ajustes, sin editar checklists)
+- `toallas.registrar_recuperadas` (v7.28: toallas recuperadas al inspeccionar)
 - `usuarios.cambiar_propia_contrasena`
 - `notificaciones.ver`
 
@@ -273,7 +297,7 @@ Permisos por defecto (incluye todo lo de Aseo excepto los `_propios` reemplazado
 
 ### 3.3 Recepción
 
-**Propósito:** audita habitaciones terminadas y, desde la v7, hace la inspección pre-entrega (SÍ / NO antes de entregar la pieza al huésped) desde Habitaciones, que es su pantalla principal: no tiene «Inicio» ni Edificios y Mapeo. Marca nocheros y deja notas a la mucama desde ahí mismo. Cloudbeds es su herramienta principal para el estado de habitaciones.
+**Propósito:** audita habitaciones terminadas y, desde la v7, hace la inspección pre-entrega (SÍ / NO antes de entregar la pieza al huésped) desde Habitaciones, que es su pantalla principal: no tiene «Inicio» ni Edificios y Mapeo. Marca nocheros y deja notas a la mucama desde ahí mismo; desde la v7.28 también avisa «Pieza desocupada», anota toallas adicionales y elige las sábanas de una pieza, desde el menú ⋮ de la tarjeta (ya no ve «Marcar limpia», «Marcar sucia» ni «Cliente no desea aseo», que no tiene permiso para usar). Cloudbeds es su herramienta principal para el estado de habitaciones.
 
 Permisos por defecto:
 - `habitaciones.ver_todas` (solo lectura, contexto durante auditoría)
@@ -284,6 +308,9 @@ Permisos por defecto:
 - `auditoria.sin_inspeccion` (v7.11)
 - `auditoria.editar_checklist_durante_auditoria`
 - `revision_entrega.registrar` (v7)
+- `habitaciones.marcar_desocupada` y `habitaciones.ver_desocupada` (v7.28: «Pieza desocupada»)
+- `habitaciones.gestionar_sabanas` (v7.28: sábanas por pieza y cambio manual)
+- `toallas.registrar_adicionales` (v7.28: «Toallas adicionales» en el menú de la tarjeta)
 - `copilot.usar_nivel_1_consultas`
 - `copilot.usar_nivel_2_acciones`
 - `copilot.ver_historial_propio`
@@ -337,6 +364,12 @@ Leyenda: ✅ por defecto · ⚪ disponible (activable desde Ajustes) · — no a
 | `habitaciones.gestionar_edificios` | ⚪ | ✅ | ⚪ | ✅ |
 | `habitaciones.ver_prueba` (v7.5) | ⚪ | ⚪ | ⚪ | ✅ |
 | `habitaciones.configurar_hora_tarde` (v7.23) | ⚪ | ⚪ | ⚪ | ✅ |
+| `habitaciones.marcar_desocupada` (v7.28) | ⚪ | ⚪ | ✅ | ✅ |
+| `habitaciones.ver_desocupada` (v7.28; también Apoyo) | ✅ | ✅ | ✅ | ✅ |
+| `habitaciones.gestionar_sabanas` (v7.28) | ⚪ | ✅ | ✅ | ✅ |
+| `sabanas.editar_opciones` (v7.28) | ⚪ | ✅ | ⚪ | ✅ |
+| `toallas.registrar_adicionales` (v7.28) | ⚪ | ⚪ | ✅ | ✅ |
+| `toallas.registrar_recuperadas` (v7.28) | ⚪ | ✅ | ⚪ | ✅ |
 | `tickets.crear` | ✅ | ✅ | ⚪ | ✅ |
 | `tickets.ver_propios` | ✅ | ⚪ | ⚪ | ✅ |
 | `tickets.ver_todos` | ⚪ | ✅ | ⚪ | ✅ |

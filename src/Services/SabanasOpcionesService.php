@@ -9,7 +9,7 @@ use Atankalama\Limpieza\Core\Logger;
 
 /**
  * v7.28 (pedido del 16/11/2026): catálogo de opciones «Cada N días» que se eligen por pieza en la ventana «Sábanas»
- * del menú ⋮ de la tarjeta. Se edita en Ajustes → Checklists y listas → Sábanas (permiso checklists.editar).
+ * del menú ⋮ de la tarjeta. Se edita en Ajustes → Checklists y listas → Sábanas (permiso sabanas.editar_opciones: Admin y Supervisora).
  *
  * Solo se agregan y se activan/desactivan: no se borran ni se les cambia el número, porque las piezas que ya tienen
  * una opción la usan hasta su fecha (desactivarla solo la saca del selector). El orden es por número de días.

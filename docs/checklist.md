@@ -250,8 +250,11 @@ cambio de sábanas**. Qué ítem es el de sábanas lo dice el toggle `es_cambio_
 
 **Cuándo lleva** (`SabanasService::llevaCambioSabanas`, la misma regla del aviso «Sábanas hoy», ver
 [ocupacion-y-sabanas.md](ocupacion-y-sabanas.md) §3.1):
-- el huésped **sigue** y hoy cumple N, 2N, 3N… noches desde la llegada (N por hotel, default 4);
-- el huésped **se va hoy** (`check-out`) o se va uno y llega otro el mismo día (`turnover`, «Cambio»).
+- el huésped **sigue** y hoy cumple N, 2N, 3N… noches desde la llegada (N por hotel, default 4; desde la
+  v7.28, la opción de la pieza si sigue vigente, y la cuenta parte del último cambio manual si es posterior a
+  la llegada);
+- el huésped **se va hoy** (`check-out`) o se va uno y llega otro el mismo día (`turnover`, «Cambio»);
+- hay un **cambio de sábanas manual** pendiente (v7.28).
 
 «Llega hoy» y la pieza libre no llevan. **Ante la duda sí lleva** (todos los ítems, como antes de la v7.7):
 sin ocupación de Cloudbeds, con una lectura que no es de hoy (el sync no anduvo) o con un huésped que sigue
@@ -261,6 +264,15 @@ sin fecha de llegada. Las áreas comunes siempre muestran todos sus ítems.
 en `ejecuciones_checklist.con_cambio_sabanas`. Si Cloudbeds cambia la ocupación a mitad de la limpieza, el
 checklist no cambia; reanudar devuelve la misma decisión. Una re-limpieza es una ejecución nueva: decide de
 nuevo.
+
+**Única excepción (v7.28, pedido del 16/11/2026):** un cambio de sábanas manual que agregan Supervisora o
+Recepción (menú ⋮ de la tarjeta → «Sábanas») se suma a la limpieza en curso: `con_cambio_sabanas` pasa de 0 a
+1 (nunca al revés) y a quien limpia le llega un aviso. El checklist se relee solo cada minuto, al volver a la
+app y cuando «Habitación terminada» responde 409 (solo con la cola local vacía, para no pisar marcas que no
+han llegado); trae el ítem «Sábanas» con un aviso ámbar. Para que no se cuele sin marcar, `completar()` vuelve
+a leer la ejecución dentro de su transacción, después del candado de la pieza: si mientras tanto pasó a llevar
+sábanas y falta su ítem, responde `409 CHECKLIST_INCOMPLETO` («Se agregó un cambio de sábanas a esta limpieza:
+márcalo para poder terminar.»). Detalle en [ocupacion-y-sabanas.md](ocupacion-y-sabanas.md) §3.5.
 
 **Sin cambio de sábanas** (`con_cambio_sabanas = 0`), los ítems «Sábanas»:
 - no viajan en `GET /api/ejecuciones/{id}` (ni a la trabajadora ni a la inspección, que lee la misma lista)
@@ -272,7 +284,8 @@ nuevo.
   perfecta sin sábanas no queda como incompleta. Una asignación que nadie empezó vale el checklist completo.
 
 Las limpiezas anteriores a la v7.7 quedan en `con_cambio_sabanas = 1`: el historial y los KPIs ya cerrados no
-cambian. Tests: `tests/Integration/ChecklistSabanasAdaptativoTest.php`, `tests/Unit/SabanasServiceTest.php`.
+cambian. Tests: `tests/Integration/ChecklistSabanasAdaptativoTest.php`, `tests/Unit/SabanasServiceTest.php` y,
+para el cambio manual (v7.28), `tests/Integration/SabanasPorPiezaV728Test.php`.
 
 ---
 

@@ -12,6 +12,16 @@ Documenta el módulo `/ajustes`: secciones, permisos y UI.
 
 Las **secciones internas** se filtran por permisos específicos. Un usuario con `ajustes.acceder` pero sin permisos de gestión solo verá "Mi cuenta".
 
+**Cómo se llega (v7.28, pedido del 16/11/2026 y Nicolás, 17/11/2026):** Reportes salió de Ajustes (§2.2) y tiene su
+propio acceso.
+- **Menú lateral (escritorio):** ítem «Reportes» (con `reportes.ver`) que se despliega en **RRHH** (`/reportes`, la
+  pantalla de siempre) y **Operaciones** (`/reportes/operaciones`, parte con Toallas); queda abierto si estás en una
+  de las dos. «Ajustes» sigue como ítem propio, al final.
+- **Barra de abajo (celular):** nombres cortos **«Piezas»**, **«Inspec.»** y **«Asignar»** (el menú lateral y el
+  título de cada pantalla siguen con el nombre completo). Con `reportes.ver`, el último botón es **«Más»** (ícono +),
+  que abre la lista **Reportes · RRHH**, **Reportes · Operaciones** y **Ajustes** (así Supervisora y Admin quedan
+  con 7 botones + Salir). Sin `reportes.ver`, «Ajustes» sigue como botón directo.
+
 ---
 
 ## 2. Estructura
@@ -31,7 +41,7 @@ Header común: breadcrumb "Ajustes > {sección}", botón volver (móvil).
 | Roles y Permisos | `permisos.asignar_a_rol` | §3 |
 | Usuarios | `usuarios.ver` | delega a [usuarios.md](usuarios.md) |
 | Turnos | `turnos.ver` | delega a [turnos.md](turnos.md) |
-| Checklists y listas | `checklists.editar` o `listas.editar` | Dos pestañas (v7.3): «Checklists» delega a [checklist.md](checklist.md) §2; «Listas» = §2.3 |
+| Checklists y listas | `checklists.editar`, `listas.editar`, `tareas.editar`, `tareas.ver` o `sabanas.editar_opciones` | Una pestaña por permiso: «Checklists» (`checklists.editar`) delega a [checklist.md](checklist.md) §2; «Listas» (v7.3, `listas.editar`) = §2.3; «Tareas» (v7.27, `tareas.ver` / `tareas.editar`) delega a [areas-comunes.md](areas-comunes.md) §9; «Sábanas» (v7.28, `sabanas.editar_opciones`) = §2.4 |
 | Hora de la tarde | `habitaciones.configurar_hora_tarde` | v7.23: desde qué hora (16:00 por defecto, de 12:00 a 20:00) las piezas Día/Noche vuelven a sucias para su segundo aseo. Solo Admin. Ver [nocheros.md](nocheros.md) |
 | Inspección pre-entrega | `revision_entrega.configurar` | Qué hace un NO de Recepción (solo avisar / además devolver la pieza aprobada a sucia). Desde la v7.3 los motivos se editan en «Checklists y listas». Delega a [revision-entrega.md](revision-entrega.md) (v7) |
 | Edificios y Mapeo | `habitaciones.gestionar_edificios` | Edificios y edificio/piso de cada pieza. Antes de la v7 se veía con `habitaciones.ver_todas` (Recepción incluida) |
@@ -40,6 +50,10 @@ Header común: breadcrumb "Ajustes > {sección}", botón volver (móvil).
 | Cloudbeds | `cloudbeds.configurar_credenciales` | §5 |
 | Logs | `logs.ver` | delega a [logs.md](logs.md) |
 | Versiones | (todos) | §8 |
+
+**Reportes ya no está en Ajustes (v7.28, pedido del 16/11/2026):** hasta la v7.27 la lista de Ajustes tenía una
+tarjeta «Reportes» (con `reportes.ver`). Salió a su propio ítem del menú y se divide en RRHH y Operaciones (ver §1).
+El permiso no cambia: `reportes.ver` sigue abriendo las dos pantallas.
 
 ### 2.3 Listas de selección (v7.3)
 
@@ -80,6 +94,33 @@ como los verá quien elige. Todo se guarda al instante.
   pueden renombrar o desactivar.
 
 Endpoints en [api-endpoints.md](api-endpoints.md) §18b.
+
+### 2.4 Sábanas por pieza: opciones «Cada N días» (v7.28)
+
+Pedido del 16/11/2026. Pestaña «Sábanas» de **Ajustes → Checklists y listas** (`views/ajustes-checklists.php`,
+`#sabanas`). Permiso propio **`sabanas.editar_opciones`**: Admin y Supervisora por defecto (decisión de Nicolás,
+17/11/2026: la Supervisora maneja estas opciones sin poder editar los checklists). Con solo este permiso, la tarjeta
+«Checklists y listas» aparece igual y abre en esta pestaña.
+
+Son las opciones que Supervisora y Recepción eligen para una pieza desde su tarjeta (menú ⋮ → «Sábanas», con la
+fecha hasta la que vale; ver [habitaciones.md](habitaciones.md) §8.3). Sin opción, o vencida, la pieza sigue la
+regla del hotel; la salida del huésped siempre lleva sábanas. La regla completa está en
+[ocupacion-y-sabanas.md](ocupacion-y-sabanas.md).
+
+**Pantalla:** un campo «Nueva opción: cada cuántos días» con «Agregar» y la lista de opciones, cada una con su
+interruptor Activa / Desactivada. En el celular las pestañas de la página van sin ícono y, si no caben (el Admin ve
+las 4), se deslizan dentro de su barra (nunca la página).
+
+**Reglas** (`Services\SabanasOpcionesService`, tabla `sabanas_opciones`):
+- Parte con **5 y 7 días** (`database/seeds/sabanas_opciones.php`).
+- Días de 1 a 30 (400 `DIAS_INVALIDOS`). El nombre sale solo: «Cada N días» («Todos los días» si es 1).
+- Sin duplicados (409 `OPCION_DUPLICADA`; si la que existe está desactivada, el mensaje pide activarla).
+- **No se borran:** se desactivan. Desactivar solo la saca de la lista para elegir: las piezas que ya la tienen la
+  usan hasta su fecha.
+
+**Endpoints:** `GET /api/sabanas/opciones` (las activas; basta la sesión, lo pide la ventana de la tarjeta) y con
+`?todas=1` también las desactivadas; `POST /api/sabanas/opciones` `{cada_n_dias}`; `PUT /api/sabanas/opciones/{id}`
+`{activo: bool}` (404 `OPCION_NO_ENCONTRADA`). `?todas=1`, crear y cambiar exigen `sabanas.editar_opciones`.
 
 ---
 
@@ -242,6 +283,7 @@ Referencia rápida:
 - Usuarios → [api-endpoints.md](api-endpoints.md) §usuarios
 - Turnos → [api-endpoints.md](api-endpoints.md) §turnos
 - Checklists → [api-endpoints.md](api-endpoints.md) §checklists
+- Opciones de sábanas por pieza (v7.28) → §2.4
 - Alertas config → [api-endpoints.md](api-endpoints.md) §alertas
 - Cloudbeds → [api-endpoints.md](api-endpoints.md) §cloudbeds
 - Logs → [api-endpoints.md](api-endpoints.md) §logs

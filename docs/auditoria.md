@@ -2,7 +2,7 @@
 
 **Versión:** 1.0 — 2026-04-14
 
-Documenta el flujo de auditoría con 3 estados (`aprobado`, `aprobado_con_observacion`, `rechazado`), la regla no negociable de inmutabilidad post-auditoría, y los efectos de cada veredicto. Desde la v7.11 hay un 4.º camino, «No se pudo inspeccionar» (`sin_inspeccion`, §2.4), que deja la pieza como el cierre de día automático.
+Documenta el flujo de auditoría con 3 estados (`aprobado`, `aprobado_con_observacion`, `rechazado`), la regla no negociable de inmutabilidad post-auditoría, y los efectos de cada veredicto. Desde la v7.11 hay un 4.º camino, «No se pudo inspeccionar» (`sin_inspeccion`, §2.4), que deja la pieza como el cierre de día automático. Desde la v7.28 la inspección puede anotar las toallas recuperadas de la pieza (§4.4).
 
 ---
 
@@ -73,7 +73,7 @@ Una habitación con auditoría:
 - Aparece en listas de auditoría como **solo lectura**.
 - Visualmente diferenciada: **opacidad 50%**, badge "Auditada" con color según veredicto (verde / amarillo / rojo).
 - **No muestra botones de acción** (no aparecen los 3 botones de veredicto).
-- Al tap → muestra modal **detalle histórico**: auditor, fecha, comentario, items desmarcados (si aplica). Solo lectura.
+- Al tap → muestra modal **detalle histórico**: auditor, fecha, comentario, items desmarcados (si aplica) y, desde la v7.28, las «Toallas recuperadas» si se anotaron (§4.4). Solo lectura.
 
 ---
 
@@ -125,8 +125,20 @@ Una habitación con auditoría:
    - Actualiza `ejecuciones_checklist.estado = 'auditada'`.
    - **Cloudbeds: no hace nada** (ya estaba Dirty, idempotente).
    - Crea alerta P1 `habitacion_rechazada` en `alertas_activas` dirigida a supervisoras.
+   - **Sábanas (v7.28):** si la limpieza rechazada hizo un **cambio de sábanas manual** (llevó sábanas y lo dio por hecho hoy), el cambio vuelve a quedar pendiente (`SabanasPiezaService::reabrirManualTrasRechazo`, en la misma transacción): la re-limpieza trae otra vez el ítem de sábanas, con sus créditos. Ver [ocupacion-y-sabanas.md](ocupacion-y-sabanas.md).
    - Registra `audit_log`.
 5. Response 201. UI: toast rojo "Rechazada. Se notificó a supervisora.".
+
+### 4.4 Toallas recuperadas (v7.28, pedido del 16/11/2026)
+
+Para cruzar lo que entrega Recepción ([revision-entrega.md](revision-entrega.md) §3c) con lo que recupera Aseo.
+
+- **Campo opcional «Toallas recuperadas»** en la pantalla de inspección, **antes de los botones del veredicto**: botones 0 a 6 y «Más» (contador −/+ que parte en 7, tope 50). Sin valor por defecto: vacío = sin dato. «Sin dato» o tocar otra vez el número elegido lo borra. Sigue a la vista al elegir observación o rechazo.
+- **Solo con el permiso `toallas.registrar_recuperadas`** (Supervisora y Admin). Recepción también inspecciona, pero no lo tiene: no ve el campo, y si lo manda igual, 403 `PERMISO_INSUFICIENTE` (sin el campo inspecciona como siempre).
+- **Vale para aprobado, aprobado con observación y rechazado.** No para «No se pudo inspeccionar» (no se entró a la pieza: el campo se oculta al elegirlo), ni el cierre automático (no lo hace una persona), ni áreas comunes (no tienen toallas de huésped). En esos casos el servidor responde 400 `TOALLAS_NO_APLICA`; fuera de 0–50, 400 `TOALLAS_INVALIDAS`. Se valida antes de escribir: si falla, no queda nada.
+- Se guarda en `auditorias.toallas_recuperadas` (NULL = sin dato) dentro de la misma transacción del veredicto, y va en el `audit_log` y en la respuesta (`auditoria.toallas_recuperadas`).
+- **Se muestra en el detalle de la inspección ya hecha** («Toallas recuperadas», solo si se anotó).
+- **Reporte:** Reportes → Operaciones → Toallas cuenta las recuperadas de todas las inspecciones (también las de un rechazo y de su re-limpieza) y muestra como «Inspecciones sin dato» las aprobadas, con observación o rechazadas sin el número. No cuenta áreas comunes ni habitaciones de prueba.
 
 ---
 
@@ -172,7 +184,8 @@ Request:
 {
   "veredicto": "aprobado" | "aprobado_con_observacion" | "rechazado",
   "motivo_id": 4,                 // v7.3: obligatorio en rechazado (lista «rechazo»); se ignora en los demás
-  "items_desmarcados": [1, 2, 3]  // observación y rechazo: al menos uno
+  "items_desmarcados": [1, 2, 3], // observación y rechazo: al menos uno
+  "toallas_recuperadas": 3        // v7.28: opcional, 0 a 50 (§4.4); requiere toallas.registrar_recuperadas
 }
 ```
 
@@ -182,6 +195,9 @@ Errores:
 - `403` `PERMISO_INSUFICIENTE` — falta permiso del veredicto específico.
 - `400` `COMENTARIO_REQUERIDO` — para observación/rechazo.
 - `400` `ITEMS_DESMARCADOS_INVALIDO` — item_id no pertenece al template de la ejecución.
+- `403` `PERMISO_INSUFICIENTE` — v7.28: trae `toallas_recuperadas` sin el permiso `toallas.registrar_recuperadas`.
+- `400` `TOALLAS_NO_APLICA` — v7.28: `toallas_recuperadas` en «No se pudo inspeccionar» o en un área común.
+- `400` `TOALLAS_INVALIDAS` — v7.28: `toallas_recuperadas` fuera de 0–50.
 
 ### `GET /api/auditoria/{id}/historial`
 
@@ -197,5 +213,7 @@ Devuelve detalle histórico de una auditoría específica.
 - [alertas-predictivas.md](alertas-predictivas.md) — alerta P1 `habitacion_rechazada`
 - [database-schema.sql](database-schema.sql) — tabla `auditorias`
 - [roles-permisos.md](roles-permisos.md) §2.4 — permisos de auditoría
+- [revision-entrega.md](revision-entrega.md) §3c — toallas que deja Recepción (v7.28)
+- [ocupacion-y-sabanas.md](ocupacion-y-sabanas.md) — cambio de sábanas manual (v7.28)
 - [home-recepcion.md](home-recepcion.md), [home-supervisora.md](home-supervisora.md) — UI
 - [CLAUDE.md](../CLAUDE.md) §"Auditoría con 3 estados"

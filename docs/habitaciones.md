@@ -73,8 +73,13 @@ Backend: endpoints aceptan query param `?hotel=1_sur|inn|ambos`. Default: `ambos
 
 **Codificación por color:** en el listado, cada tarjeta lleva un acento por hotel (borde
 izquierdo + tinte de fondo + etiqueta) para distinguirlas de un vistazo en la vista "Ambos":
-**teal = Atankalama (1_sur)**, **violeta = Atankalama INN**. Elegidos para no chocar con los
+**teal = Atankalama (1_sur)**, **violeta = Atan INN**. Elegidos para no chocar con los
 colores de estado; con variantes `dark:`.
+
+**Nombre del INN (v7.28, pedido del 16/11/2026):** el hotel `inn` se llama **«Atan INN»** (antes «Atankalama
+INN») en pantallas, selectores, correos, avisos push, Excel y vista guiada. En la base solo cambia
+`hoteles.nombre` (script idempotente `scripts/migrate-renombrar-hotel-inn.php`); el código `inn`, el id y Cloudbeds
+siguen iguales, y el nombre que se manda a Novedades (`NovedadesSyncService::HOTEL_A_NOMBRE`) no cambia.
 
 ---
 
@@ -147,17 +152,86 @@ Actualiza `orden_cola` según el array (índice 0 → orden_cola 1, etc.).
 | POST | `/api/asignaciones/auto` | `asignaciones.auto_asignar` | Round-robin |
 | POST | `/api/asignaciones/reasignar` | `asignaciones.asignar_manual` | Reasignar habitación rechazada |
 | PUT | `/api/asignaciones/orden` | `asignaciones.reordenar_cola_trabajador` | Reordenar cola |
+| POST / DELETE | `/api/habitaciones/{id}/desocupada` | `habitaciones.marcar_desocupada` | (v7.28) Pone o quita «Pieza desocupada» (§8.2) |
+| POST | `/api/habitaciones/{id}/toallas-adicionales` | `toallas.registrar_adicionales` | (v7.28) Toallas adicionales `{cantidad: 1..50, idempotency_key?}` (§8.3) |
+| PUT | `/api/habitaciones/{id}/sabanas` | `habitaciones.gestionar_sabanas` | (v7.28) Opción de sábanas de la pieza `{opcion_id \| null, hasta?}` (§8.3) |
+| POST / DELETE | `/api/habitaciones/{id}/sabanas/manual` | `habitaciones.gestionar_sabanas` | (v7.28) Agrega o quita el cambio de sábanas manual (§8.3) |
 
 Detalle completo en [api-endpoints.md](api-endpoints.md).
 
 ---
 
-## 8. Referencias cruzadas
+## 8. La tarjeta de Habitaciones (v7.28, pedido del 16/11/2026)
+
+### 8.1 Tipo de pieza (círculo rosado) también para Aseo
+
+El círculo rosado con el código de camas de Cloudbeds (la última palabra de `cloudbeds_room_name`, p. ej. `2S`) lo
+veían solo Supervisora y Recepción. Desde la v7.28 también lo ve quien limpia: en su cola de Habitaciones
+(`GET /api/usuarios/{id}/cola` trae `cloudbeds_room_name`) y en «Habitación actual» del Inicio
+([home-trabajador.md](home-trabajador.md) §6.4.2).
+
+### 8.2 «Pieza desocupada»
+
+Recepción avisa que el huésped ya dejó la pieza: **el número de la tarjeta se pone rojo** (con la hora del aviso en
+el texto de ayuda del número). Se marca y se quita desde el menú ⋮ (§8.3).
+
+- **Solo avisa:** no cambia el estado de la pieza, no reinicia la pre-entrega, no escribe en Cloudbeds ni manda
+  notificaciones. Queda en `audit_log` (`habitacion.marcar_desocupada` / `habitacion.quitar_desocupada`) y en el
+  historial de movimientos de la pieza («Avisó / Quitó «Pieza desocupada»»).
+- **Vale solo hoy:** la marca cuenta el día (de Santiago) en que se puso; la de un día anterior se ignora al leer,
+  sin cron. Marcarla de nuevo actualiza la hora.
+- **Se apaga sola** al terminar la limpieza o con «Marcar limpia».
+- **Permisos:** marcar/quitar = `habitaciones.marcar_desocupada` (Recepción y Admin); ver el número rojo =
+  `habitaciones.ver_desocupada` (Admin, Supervisora, Recepción, Aseo y Apoyo). Sin el de ver, el dato no sale del
+  servidor (listado, cola e Inicio de quien limpia).
+- Solo piezas de huésped: en un área común responde 400 `ES_AREA_COMUN`; pieza inexistente o inactiva, 404
+  `HABITACION_NO_ENCONTRADA`.
+- Columnas `habitaciones.desocupada_at` / `desocupada_por` (sin FK). Migración `scripts/migrate-add-pieza-desocupada.php`.
+
+### 8.3 Menú ⋮ de la tarjeta
+
+El botón ⋮ aparece si la persona puede usar al menos una de sus opciones. Cada opción tiene su permiso:
+
+| Opción | Permiso | Quién por defecto |
+|---|---|---|
+| «Pieza desocupada» / «Quitar «Pieza desocupada»» (v7.28, §8.2) | `habitaciones.marcar_desocupada` | Recepción, Admin |
+| «Toallas adicionales» (v7.28): las que Recepción entrega aparte de la pre-entrega, de 1 a 50 con − / +. No se duplica si se reintenta con la misma cantidad (`idempotency_key`). Se cruzan con las recuperadas en Reportes → Operaciones → Toallas | `toallas.registrar_adicionales` | Recepción, Admin |
+| «Sábanas» (v7.28): cada cuánto se cambian en esta pieza y cambio manual (abajo) | `habitaciones.gestionar_sabanas` | Supervisora, Recepción, Admin |
+| «Marcar limpia», «Marcar sucia», «Cliente no desea aseo» | `habitaciones.marcar_limpia_manual` | Supervisora, Admin |
+| «Enviar mensaje a la mucama» | `habitaciones.agregar_nota` | Supervisora, Recepción, Admin |
+
+**Arreglo de la v7.28:** Recepción veía «Marcar limpia», «Marcar sucia» y «Cliente no desea aseo» aunque el
+servidor le respondía 403; ahora esos botones también miran el permiso y Recepción ya no los ve. De paso se
+arreglaron los íconos del menú, que no se dibujaban.
+
+**Ventana «Sábanas»:**
+- Arriba, cada cuánto se cambian mientras el huésped sigue: «La del hotel» (cada N días desde la llegada) o una
+  opción del catálogo («Cada 5 días», «Cada 7 días»…, se editan en Ajustes → Checklists y listas → Sábanas,
+  [ajustes.md](ajustes.md) §2.4) **hasta una fecha** (de hoy a un año; atajos 7, 14 y 30 días). Al vencer vuelve
+  sola a la del hotel. La salida del huésped siempre lleva sábanas.
+- Abajo, **«Cambio de sábanas manual»**: la próxima limpieza trae el ítem de sábanas (la tarjeta muestra «Sábanas
+  hoy» y el menú «Cambio pendiente»). Si alguien la está limpiando, se suma a esa limpieza y le llega un aviso
+  ([home-trabajador.md](home-trabajador.md) §6.4.5). Se apaga al terminar una limpieza que llevó sábanas o con
+  «Marcar limpia»; si la supervisora rechaza esa limpieza, vuelve a quedar pendiente. Se puede quitar mientras esté
+  pendiente, salvo que la limpieza en curso ya lo lleve (409 `SABANAS_EN_LIMPIEZA`).
+- La regla completa de sábanas está en [ocupacion-y-sabanas.md](ocupacion-y-sabanas.md).
+
+### 8.4 Botón «Pre-entrega»
+
+El botón al pie de la tarjeta (quien tiene `revision_entrega.registrar`) dice **«Pre-entrega»** mientras la pieza no
+tiene inspección vigente; la ventana que abre sigue llamándose «Inspección pre-entrega». Con inspección vigente
+muestra el resultado («Aprobada · …» / «No aprobada · …»), como antes. Desde la v7.28 el SÍ pregunta cuántas
+toallas se dejaron en la pieza: ver [revision-entrega.md](revision-entrega.md).
+
+---
+
+## 9. Referencias cruzadas
 
 - [checklist.md](checklist.md) — ejecución del checklist dentro de `en_progreso`
 - [auditoria.md](auditoria.md) — flujo post-`completada_pendiente_auditoria`
 - [revision-entrega.md](revision-entrega.md) — inspección pre-entrega (v7): botón al pie de cada tarjeta de Habitaciones para quien tiene `revision_entrega.registrar` (Recepción, cuya pantalla principal es esta); la lista trae la revisión vigente (hasta que la pieza cambia de estado) y el detalle la última revisión, a quien tiene `habitaciones.ver_todas`. El lápiz de la tarjeta (edificio/piso) exige `habitaciones.gestionar_edificios`. Para quien asigna (Supervisora), un NO sobre una pieza aprobada vuelve la franja de la tarjeta el botón «Re-limpiar» (asigna con prioridad; no suma en los KPIs)
 - [cloudbeds.md](cloudbeds.md) — sincronización bidireccional
 - [database-schema.sql](database-schema.sql) — tablas `habitaciones`, `asignaciones`, `hoteles`, `tipos_habitacion`
-- [roles-permisos.md](roles-permisos.md) §2.1, §2.3 — permisos relacionados
+- [roles-permisos.md](roles-permisos.md) §2.1, §2.1.1 (toallas, v7.28), §2.3 — permisos relacionados
+- [ocupacion-y-sabanas.md](ocupacion-y-sabanas.md) — regla de sábanas (incluye la opción por pieza y el cambio manual de la v7.28)
 - [home-trabajador.md](home-trabajador.md), [home-supervisora.md](home-supervisora.md) — UI

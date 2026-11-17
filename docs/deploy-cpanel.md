@@ -4550,3 +4550,173 @@ el SQL pueden quedar, porque nada los llama. Las áreas ya pasadas a beta siguen
 **Desplegada el 11/11/2026** (Nicolás: SQL de arriba y después el ZIP `build/limpieza-v727-delta.zip`, desde `1c7a216`).
 Smoke OK (Nicolás). Lo siguiente es de terreno: probar los valores con dos o tres áreas reales antes de pasar el resto y avisarle
 a RRHH que los créditos de áreas cambian de escala a medida que cada una pasa a beta.
+
+### 11.61 Release "mejoras del 16/11" → v7.28
+
+Origen: lista de 7 mejoras que trajo Nicolás el 16/11/2026, plan aprobado el 17/11 y revisado en dev bloque por bloque. **Un solo
+delta** con los 5 bloques: A (tipo de pieza para Aseo, «Atan INN», «Pre-entrega»), B («Pieza desocupada»), C (toallas), D (Reportes RRHH
+y Operaciones) y E (sábanas por pieza y cambio manual, barra del celular con «Más»).
+
+**Qué cambia para cada uno:**
+- **Recepción:** en el menú ⋮ de la tarjeta tiene «Pieza desocupada», «Toallas adicionales» y «Sábanas», y ya no ve «Marcar limpia», «Marcar
+  sucia» ni «Cliente no desea aseo», que igual le respondían 403. Al aprobar la pre-entrega con SÍ tiene que anotar cuántas toallas dejó.
+- **Supervisora:** «Sábanas» en el menú ⋮, campo opcional «Toallas recuperadas» al inspeccionar, pestaña «Sábanas» en Ajustes → Checklists y
+  listas, Reportes en el menú lateral (RRHH y Operaciones) y, en el celular, el botón «Más».
+- **Aseo:** ve el círculo rosado del tipo de pieza, el número en rojo si la pieza está desocupada y, si le suman un cambio de sábanas
+  mientras limpia, un aviso y el ítem nuevo en su checklist.
+- **Todos:** el hotel INN se llama «Atan INN» en la app (Novedades no cambia).
+
+**Lleva SQL** (2 tablas nuevas, columnas en 3 tablas, 6 permisos). Sin `.env`, sin `vendor/`, **sin estáticos de `public/`** y sin cambios
+en los cron.
+
+#### Precheck (phpMyAdmin, solo lee)
+
+```sql
+-- 1) Nada de lo nuevo existe. Esperado: 0, 0 y 0.
+SELECT COUNT(*) FROM information_schema.tables
+ WHERE table_schema = 'cat6852_australia'
+   AND table_name IN ('limpieza_toallas_adicionales', 'limpieza_sabanas_opciones');
+SELECT COUNT(*) FROM information_schema.columns
+ WHERE table_schema = 'cat6852_australia'
+   AND ((table_name = 'limpieza_habitaciones' AND column_name IN ('desocupada_at', 'desocupada_por', 'sabanas_opcion_id',
+         'sabanas_opcion_hasta', 'sabanas_manual_pendiente', 'sabanas_manual_el'))
+     OR (table_name = 'limpieza_revisiones_entrega' AND column_name = 'toallas')
+     OR (table_name = 'limpieza_auditorias' AND column_name = 'toallas_recuperadas'));
+SELECT COUNT(*) FROM cat6852_australia.limpieza_permisos
+ WHERE codigo IN ('habitaciones.marcar_desocupada', 'habitaciones.ver_desocupada', 'habitaciones.gestionar_sabanas',
+                  'sabanas.editar_opciones', 'toallas.registrar_adicionales', 'toallas.registrar_recuperadas');
+
+-- 2) Los roles que reciben permisos existen. Esperado: cinco filas (Admin, Apoyo, Aseo, Recepción, Supervisora).
+SELECT id, nombre FROM cat6852_australia.limpieza_roles
+ WHERE nombre IN ('Admin', 'Supervisora', 'Recepción', 'Aseo', 'Apoyo') ORDER BY nombre;
+
+-- 3) Nombre actual del hotel INN (informativo; se espera «Atankalama INN»).
+SELECT codigo, nombre FROM cat6852_australia.limpieza_hoteles WHERE codigo = 'inn';
+```
+
+#### SQL (phpMyAdmin, ANTES del ZIP)
+
+```sql
+-- A) Hotel INN → «Atan INN».
+UPDATE cat6852_australia.limpieza_hoteles SET nombre = 'Atan INN' WHERE codigo = 'inn';
+
+-- B) «Pieza desocupada» + E) sábanas por pieza: columnas de habitaciones (sin FK ni índice).
+ALTER TABLE cat6852_australia.limpieza_habitaciones
+  ADD COLUMN desocupada_at VARCHAR(30) NULL,
+  ADD COLUMN desocupada_por INT NULL,
+  ADD COLUMN sabanas_opcion_id INT NULL,
+  ADD COLUMN sabanas_opcion_hasta VARCHAR(10) NULL,
+  ADD COLUMN sabanas_manual_pendiente TINYINT NOT NULL DEFAULT 0 CHECK (sabanas_manual_pendiente IN (0, 1)),
+  ADD COLUMN sabanas_manual_el VARCHAR(10) NULL;
+
+-- C) Toallas.
+ALTER TABLE cat6852_australia.limpieza_revisiones_entrega ADD COLUMN toallas INT NULL;
+ALTER TABLE cat6852_australia.limpieza_auditorias ADD COLUMN toallas_recuperadas INT NULL;
+
+CREATE TABLE cat6852_australia.limpieza_toallas_adicionales (
+    id               INT AUTO_INCREMENT PRIMARY KEY,
+    habitacion_id    INT NOT NULL,
+    cantidad         INT NOT NULL CHECK (cantidad BETWEEN 1 AND 50),
+    usuario_id       INT NULL,
+    idempotency_key  VARCHAR(64) NULL,
+    created_at       VARCHAR(30) NOT NULL DEFAULT (CONCAT(REPLACE(UTC_TIMESTAMP(3), ' ', 'T'), 'Z')),
+    UNIQUE KEY idx_toallas_adicionales_idem (idempotency_key),
+    KEY idx_toallas_adicionales_created (created_at),
+    KEY idx_toallas_adicionales_hab (habitacion_id, created_at),
+    FOREIGN KEY (habitacion_id) REFERENCES cat6852_australia.limpieza_habitaciones(id) ON DELETE RESTRICT,
+    FOREIGN KEY (usuario_id) REFERENCES cat6852_australia.limpieza_usuarios(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- E) Catálogo «Cada N días», sembrado con 5 y 7.
+CREATE TABLE cat6852_australia.limpieza_sabanas_opciones (
+    id               INT AUTO_INCREMENT PRIMARY KEY,
+    cada_n_dias      INT NOT NULL UNIQUE CHECK (cada_n_dias BETWEEN 1 AND 30),
+    activo           TINYINT NOT NULL DEFAULT 1 CHECK (activo IN (0, 1)),
+    creado_por       INT NULL,
+    created_at       VARCHAR(30) NOT NULL DEFAULT (CONCAT(REPLACE(UTC_TIMESTAMP(3), ' ', 'T'), 'Z')),
+    updated_at       VARCHAR(30) NOT NULL DEFAULT (CONCAT(REPLACE(UTC_TIMESTAMP(3), ' ', 'T'), 'Z')),
+    FOREIGN KEY (creado_por) REFERENCES cat6852_australia.limpieza_usuarios(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO cat6852_australia.limpieza_sabanas_opciones (cada_n_dias) VALUES (5), (7);
+
+-- Permisos (descripciones tal cual database/seeds/permisos.php).
+INSERT INTO cat6852_australia.limpieza_permisos (codigo, descripcion, categoria, scope) VALUES
+  ('habitaciones.marcar_desocupada', 'Marcar/quitar «Pieza desocupada» (el huésped ya dejó la pieza; el número de la tarjeta se pone rojo)', 'Habitaciones', 'global'),
+  ('habitaciones.ver_desocupada', 'Ver «Pieza desocupada»: el número de la pieza en rojo en las tarjetas que ya ve (Habitaciones e Inicio)', 'Habitaciones', 'global'),
+  ('habitaciones.gestionar_sabanas', 'Elegir cada cuánto se cambian las sábanas de una pieza y agregar/quitar un cambio manual (menú ⋮ de la tarjeta → «Sábanas»)', 'Habitaciones', 'global'),
+  ('sabanas.editar_opciones', 'Agregar y activar/desactivar las opciones «Cada N días» de sábanas por pieza (Ajustes → Checklists y listas → Sábanas)', 'Habitaciones', 'global'),
+  ('toallas.registrar_adicionales', 'Registrar toallas adicionales entregadas para una pieza (menú ⋮ de la tarjeta)', 'Toallas', 'global'),
+  ('toallas.registrar_recuperadas', 'Anotar las toallas recuperadas de la pieza al inspeccionarla', 'Toallas', 'global');
+
+INSERT INTO cat6852_australia.limpieza_rol_permisos (rol_id, permiso_codigo)
+SELECT id, 'habitaciones.marcar_desocupada' FROM cat6852_australia.limpieza_roles WHERE nombre IN ('Admin', 'Recepción');
+
+INSERT INTO cat6852_australia.limpieza_rol_permisos (rol_id, permiso_codigo)
+SELECT id, 'habitaciones.ver_desocupada' FROM cat6852_australia.limpieza_roles
+ WHERE nombre IN ('Admin', 'Supervisora', 'Recepción', 'Aseo', 'Apoyo');
+
+INSERT INTO cat6852_australia.limpieza_rol_permisos (rol_id, permiso_codigo)
+SELECT id, 'habitaciones.gestionar_sabanas' FROM cat6852_australia.limpieza_roles WHERE nombre IN ('Admin', 'Supervisora', 'Recepción');
+
+INSERT INTO cat6852_australia.limpieza_rol_permisos (rol_id, permiso_codigo)
+SELECT id, 'sabanas.editar_opciones' FROM cat6852_australia.limpieza_roles WHERE nombre IN ('Admin', 'Supervisora');
+
+INSERT INTO cat6852_australia.limpieza_rol_permisos (rol_id, permiso_codigo)
+SELECT id, 'toallas.registrar_adicionales' FROM cat6852_australia.limpieza_roles WHERE nombre IN ('Admin', 'Recepción');
+
+INSERT INTO cat6852_australia.limpieza_rol_permisos (rol_id, permiso_codigo)
+SELECT id, 'toallas.registrar_recuperadas' FROM cat6852_australia.limpieza_roles WHERE nombre IN ('Admin', 'Supervisora');
+```
+
+La base va escrita en cada tabla, también en las FK (§11.34). Nombrar roles en el SQL es solo para estos datos iniciales: el código no
+mira nombres de rol. Los scripts `scripts/migrate-renombrar-hotel-inn.php`, `migrate-add-pieza-desocupada.php`, `migrate-add-toallas.php`
+y `migrate-add-sabanas-por-pieza.php` hacen lo mismo y son idempotentes; se probaron en los tests sobre una base SQLite como la de antes de
+la v7.28, no contra MariaDB.
+
+**Comprobación:**
+- los tres conteos del precheck (1) dan 2, 8 y 6, y el (3) dice «Atan INN»;
+- `SELECT permiso_codigo, COUNT(*) FROM cat6852_australia.limpieza_rol_permisos WHERE permiso_codigo IN ('habitaciones.marcar_desocupada',
+  'habitaciones.ver_desocupada', 'habitaciones.gestionar_sabanas', 'sabanas.editar_opciones', 'toallas.registrar_adicionales',
+  'toallas.registrar_recuperadas') GROUP BY permiso_codigo` da `gestionar_sabanas` 3, `marcar_desocupada` 2, `ver_desocupada` 5,
+  `sabanas.editar_opciones` 2, `toallas.registrar_adicionales` 2 y `toallas.registrar_recuperadas` 2;
+- `SELECT cada_n_dias FROM cat6852_australia.limpieza_sabanas_opciones` da 5 y 7;
+- después del ZIP, `/api/health` → `checks.esquema.ok: true`.
+
+**El ZIP no se sube sin el SQL.** Sin las columnas nuevas, Habitaciones, Inicio, Asignaciones, la inspección y la pre-entrega darían
+error (las consultas ya las piden) y el verificador dejaría el health en 503.
+
+#### ZIP
+
+`build/limpieza-v728-delta.zip`, con `git -c core.autocrlf=false archive --prefix=limpieza/app_core/` (se extrae en `public_html/`). La
+fila de la v7.28 del `CHANGELOG.md` va fechada el día del deploy (si no se sube el 17/11, se corrige la fecha y se rearma). Todo va a
+`limpieza/app_core/`; la lista sale de `git diff --name-only --diff-filter=AM c40ce3a <commit del ZIP> -- CHANGELOG.md database
+docs/database-schema.sql docs/database-schema.mariadb.sql scripts src views`:
+- `CHANGELOG.md`;
+- `docs/database-schema{,.mariadb}.sql`, porque los lee el verificador;
+- `database/seeds/{catalogos,permisos,roles,sabanas_opciones}.php` (para una base nueva) y `scripts/seed.php`;
+- `scripts/migrate-{renombrar-hotel-inn,add-pieza-desocupada,add-toallas,add-sabanas-por-pieza}.php`;
+- `src/`: los Controllers, `Core/Kernel.php`, `Models/Auditoria.php`, los Services y `Support/Tours.php` que cambiaron, más los nuevos
+  `SabanasController`, `SabanasException`, `SabanasOpcionesService`, `SabanasPiezaService`, `ToallasException` y `ToallasService`;
+- `views/` que cambiaron, más el nuevo `views/reportes-operaciones.php` (incluye `views/recursos/…/*.js`, que se sirven desde `app_core`).
+
+**Vuelta atrás:** `build/limpieza-v728-vuelta-atras.zip`, con los archivos modificados tal como estaban en la v7.27 (`c40ce3a`). Los
+archivos nuevos, las columnas, las tablas y los permisos pueden quedar: nada de la v7.27 los llama. El nombre del hotel se devuelve con
+`UPDATE cat6852_australia.limpieza_hoteles SET nombre = 'Atankalama INN' WHERE codigo = 'inn';` si hace falta.
+
+**Cuándo subir:** fuera de 15:45–16:05 y de 23:45–00:00.
+
+**Smoke:**
+1. Badge **v7.28** (en incógnito) y `/api/health` 200 con `checks.esquema.ok: true`.
+2. **Como Recepción**, en Habitaciones (solo mirar, sin tocar piezas reales): el filtro y las tarjetas dicen «Atan INN»; el botón de la
+   tarjeta dice «Pre-entrega»; el menú ⋮ trae «Pieza desocupada», «Toallas adicionales» y «Sábanas», sin «Marcar limpia/sucia».
+3. **Como Supervisora:** Reportes en el menú lateral abre RRHH y Operaciones, y Operaciones → Toallas carga. En Ajustes → Checklists y
+   listas ve la pestaña Sábanas con 5 y 7 días. En el celular, la barra dice Piezas / Inspec. / Asignar y «Más» abre Reportes y Ajustes.
+4. **Como Admin, en la habitación de prueba «PRUEBA»** (solo la ve quien tiene `habitaciones.ver_prueba`; Recepción no): menú ⋮ → «Pieza
+   desocupada» (número rojo) y quitarla; menú ⋮ → Sábanas → «Agregar cambio de sábanas» (la tarjeta muestra «Sábanas hoy») y después
+   «Quitar cambio»; una pre-entrega SÍ pide las toallas; al inspeccionarla sale el campo «Toallas recuperadas». La PRUEBA no cuenta en
+   Reportes ni avisa a Cloudbeds.
+5. **Como Aseo** (o en el Inicio de una trabajadora): la «Habitación actual» muestra el círculo rosado del tipo de pieza.
+6. **Cloudbeds, primera hora:** las pasadas automáticas del sync siguen saliendo sin errores (historial de sincronizaciones) y no aparece la
+   alerta P0 de sync. La v7.28 no cambia lo que se le escribe a Cloudbeds (lo prueba `CloudbedsSinCambiosV728Test`), pero es la primera vez
+   que estas consultas corren contra MariaDB.

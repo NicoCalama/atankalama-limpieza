@@ -96,7 +96,7 @@ Header fijo en la parte superior, ocupa todo el ancho. Altura aproximada: 72-80p
 ```
 ┌──────────────────────────────────────────┐
 │  [M]  Buenos días, María          [🔔]   │
-│       Hotel Atankalama Inn               │
+│       Atan INN                           │
 └──────────────────────────────────────────┘
 ```
 
@@ -124,6 +124,7 @@ Línea 2 — Hotel actual
 - Texto: el nombre del hotel donde está trabajando hoy (de la asignación activa del trabajador)
 - Si no tiene asignaciones activas todavía, mostrar el hotel asociado a su perfil
 - Si trabaja regularmente en ambos hoteles, mostrar el del turno activo
+- Nombres: «Atankalama» y, desde la v7.28, «Atan INN» (antes «Atankalama INN»)
 - Tipografía: `text-sm text-gray-500 dark:text-gray-400`
 
 **4.2.3 Icono de notificaciones (campana)**
@@ -300,6 +301,16 @@ Bloque informativo con:
 - **Tipo de habitación** — debajo del número: `text-base text-gray-600 dark:text-gray-400` (ej: "Suite", "Doble", "VIP")
 - **Badge de estado** — debajo del tipo, ver tabla de badges en sección 6.6
 
+**v7.28 (pedido del 16/11/2026):**
+- **Círculo rosado al lado del tipo:** el código de camas de Cloudbeds (última palabra de `cloudbeds_room_name`,
+  p. ej. `2S`), el mismo de la tarjeta de Habitaciones. Antes solo lo veían Supervisora y Recepción; ahora también
+  sale en la tarjeta de su cola en Habitaciones. `GET /api/home/trabajador` lo trae en
+  `habitacion_actual.cloudbeds_room_name`.
+- **Número en rojo = «Pieza desocupada»:** Recepción avisó que el huésped ya dejó la pieza (la hora del aviso va en
+  el texto de ayuda del número). Llega en `habitacion_actual.desocupada` / `desocupada_hora` solo si la persona
+  tiene `habitaciones.ver_desocupada` (Aseo y Apoyo lo traen); sin él el dato no sale del servidor. Vale el día del
+  aviso y se apaga al terminar la limpieza. Ver [habitaciones.md](habitaciones.md) §8.2.
+
 **6.4.3 Botón principal dinámico**
 
 El texto del botón cambia según el estado de la habitación:
@@ -358,6 +369,24 @@ debajo del botón "Habitación terminada". Al tocarlo:
    - Levanta una alerta **P2 `habitacion_saltada`** a la supervisora (el trabajador
      nunca la ve).
 4. El trabajador vuelve a la Home y ve la siguiente habitación.
+
+### 6.4.5 Cambio de sábanas que se suma a la limpieza en curso (v7.28)
+
+Supervisora o Recepción pueden agregar un cambio de sábanas manual a una pieza (menú ⋮ de la tarjeta → «Sábanas»,
+ver [habitaciones.md](habitaciones.md) §8.3). Si la trabajadora la está limpiando en ese momento, se suma a **esa**
+limpieza:
+
+1. Le llega un aviso push «Cambio de sábanas — Hab. N» que abre la pieza.
+2. En el **detalle de la habitación**, el checklist se relee con `GET /api/ejecuciones/{id}` cada minuto (con la
+   pantalla a la vista) y al volver a la app. Solo se relee si no hay marcas esperando en la cola local ni
+   guardándose, para no pisarlas; si las hay, se intenta en el minuto siguiente.
+3. Si la limpieza ahora lleva sábanas, aparece el ítem nuevo y un **aviso ámbar** sobre la lista: «Se agregó un
+   cambio de sábanas a esta limpieza. Márcalo en la lista para poder terminar.» (se cierra con la ×).
+4. Si toca «Habitación terminada» antes de esa relectura, el servidor responde 409 `CHECKLIST_INCOMPLETO` («Se
+   agregó un cambio de sábanas a esta limpieza: márcalo para poder terminar.»): la pantalla relee el checklist y
+   muestra el mensaje. No se puede terminar sin marcar el ítem.
+
+El aviso no muestra tiempos (§1.3). Una vez que la limpieza lleva el cambio, ya no se puede quitar desde la tarjeta.
 
 ### 6.5 Estado vacío — sin habitaciones asignadas
 
@@ -539,6 +568,11 @@ Barra inferior fija, visible siempre en móvil. **Oculta** en desktop (`md:` y a
 3. **Tickets** — icono Lucide `wrench`, ruta `/tickets` — tickets de mantenimiento que ha levantado
 4. **Ajustes** — icono Lucide `settings`, ruta `/ajustes` — preferencias personales, cambio de contraseña, modo día/noche, historial del copilot, cerrar sesión
 
+**v7.28 (Nicolás, 17/11/2026):** en la barra el botón de Habitaciones dice **«Piezas»** (nombre corto; el menú
+lateral y el título de la pantalla siguen diciendo «Habitaciones»). Aseo no tiene `reportes.ver`, así que «Ajustes»
+sigue como botón directo: el botón «Más» (Reportes · RRHH, Reportes · Operaciones y Ajustes) es solo para quien ve
+Reportes. Ver [ajustes.md](ajustes.md) §1.
+
 **Estilo:**
 ```html
 <nav class="fixed bottom-0 left-0 right-0 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 md:hidden z-30">
@@ -682,7 +716,7 @@ Response sugerido:
     },
     "hotel_actual": {
       "id": 1,
-      "nombre": "Hotel Atankalama Inn"
+      "nombre": "Atan INN"
     },
     "progreso": {
       "completadas": 6,
@@ -695,6 +729,9 @@ Response sugerido:
       "id": 105,
       "numero": "305",
       "tipo": "Suite",
+      "cloudbeds_room_name": "Suite 2S",
+      "desocupada": true,
+      "desocupada_hora": "10:42",
       "estado": "pendiente",
       "checklist_progreso": null
     },

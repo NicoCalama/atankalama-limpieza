@@ -2,9 +2,11 @@
 
 Recepción revisa una habitación **antes de entregársela al huésped** y registra si está en condiciones de
 entregarse: **SÍ** o **NO**. Gerencia la llama «inspección visión cliente» (cómo la vería el cliente).
-Pedido de gerencia del 04/10/2026; diseño final de Nicolás del 05/10/2026.
+Pedido de gerencia del 04/10/2026; diseño final de Nicolás del 05/10/2026. Desde la v7.28 (pedido del 16/11/2026) el
+SÍ anota también cuántas toallas dejó Recepción en la pieza (§3c).
 
-> **Nombres:** en pantalla es **«Inspección pre-entrega»**. En el código, la base y las rutas se llama
+> **Nombres:** en pantalla es **«Inspección pre-entrega»** (desde la v7.28 el botón de la tarjeta dice solo
+> «Pre-entrega»). En el código, la base y las rutas se llama
 > `revision_entrega` (tablas `revisiones_entrega` / `motivos_revision_entrega`, permisos `revision_entrega.*`,
 > `RevisionEntregaService`, `/api/revision-entrega`). No es la inspección de las supervisoras
 > ([auditoria.md](auditoria.md)): nunca escribe `auditorias`, no tiene sus veredictos y no es inmutable.
@@ -12,9 +14,11 @@ Pedido de gerencia del 04/10/2026; diseño final de Nicolás del 05/10/2026.
 ## 1. Decisiones (Nicolás, 04–05/10/2026)
 
 1. **Va dentro de Habitaciones, no en una pestaña aparte.** Cada tarjeta conserva su botón «N» de nochero y suma
-   al pie un **botón grande «Inspección pre-entrega»** (del tamaño de la franja de estado). El botón abre una
+   al pie un **botón grande «Pre-entrega»** (del tamaño de la franja de estado; hasta la v7.27 decía «Inspección
+   pre-entrega», que sigue siendo el título de la ventana). El botón abre una
    ventana: «¿La habitación está en condiciones para entregarse a un cliente?» con **SÍ** y **NO**. El NO abre una
-   segunda ventana con el checklist de motivos y foto (desde la v7.3, sin observaciones escritas).
+   segunda ventana con el checklist de motivos y foto (desde la v7.3, sin observaciones escritas). Desde la v7.28 el
+   SÍ también abre una segunda ventana: «¿Cuántas toallas dejaste en la pieza?» (§3c).
 2. **Recepción sin «Inicio»:** su pantalla principal es Habitaciones. Tampoco ve **Edificios y Mapeo** en Ajustes.
 3. **No es obligatoria.** Lo ideal es revisar todas las piezas antes de entregarlas, pero la app no bloquea nada.
 4. **Cualquier pieza, en cualquier estado.** El estado de aseo es contexto, nunca bloquea.
@@ -36,7 +40,7 @@ Pedido de gerencia del 04/10/2026; diseño final de Nicolás del 05/10/2026.
    (`motivos_revision_entrega`, FK desde `revisiones_entrega`); ver [ajustes.md](ajustes.md) §2.3.
 9. **El botón de la tarjeta se reinicia cuando la pieza cambia de estado**, no a medianoche (05/10): el resultado
    («Aprobada» / «No aprobada») vale mientras la pieza siga igual; cuando se ensucia, empiezan a limpiarla o la
-   aprueban, vuelve a «Inspección pre-entrega». Así un NO sin resolver no desaparece a las 00:00 y un SÍ no queda pegado
+   aprueban, vuelve a «Pre-entrega». Así un NO sin resolver no desaparece a las 00:00 y un SÍ no queda pegado
    a una pieza que se volvió a ensuciar. Ver «Revisión vigente» en §2.
 10. **«Re-limpiar» (05/10):** sobre un NO vigente de una pieza aprobada, la supervisora toca «Re-limpiar» en la franja
     de la tarjeta (o en el detalle), elige una trabajadora con turno hoy y, por defecto, la deja **primera de su cola**.
@@ -49,6 +53,10 @@ Pedido de gerencia del 04/10/2026; diseño final de Nicolás del 05/10/2026.
     en rojo) en «Supervisora · Inspección», en el «Resumen mensual de inspecciones» y en la pestaña «Supervisores» del
     Excel mensual. **Fórmula de gerencia (10/10):** al lado va su **«Calidad»** = (aprobadas − no aprobadas) ÷ las que
     Recepción revisó × 100, con mínimo 0 % (§3b; KPI S2.4 de [kpis-sueldos.md](kpis-sueldos.md)).
+12. **Toallas (v7.28, pedido del 16/11/2026):** para cruzar lo que entrega Recepción con lo que recupera Aseo. El SÍ
+    pide cuántas toallas quedaron en la pieza (obligatorio); las que Recepción entrega aparte se anotan con «Toallas
+    adicionales» en el menú ⋮ de la tarjeta; la supervisora anota las recuperadas al inspeccionar
+    ([auditoria.md](auditoria.md) §4.4). El cruce está en Reportes → Operaciones → Toallas. Ver §3c.
 
 ## 2. Modelo de datos
 
@@ -60,6 +68,7 @@ SÍ/NO, solo-append):
 | `habitacion_id`, `usuario_id` | la pieza y quién revisó |
 | `resultado` | `si` / `no` |
 | `motivo_id`, `comentario`, `foto_ruta` | solo con `no` (observaciones ≤300; foto en `uploads/revision-entrega/`) |
+| `toallas` | v7.28: toallas que Recepción dejó en la pieza (0 a 50), solo con `si`; NULL en el NO y en los SÍ de antes |
 | `paso_a_sucia` | 1 si ese NO devolvió la pieza a sucia (interruptor prendido) |
 | `estado_pieza` | estado de la pieza al revisar |
 | `ejecucion_id` | la última limpieza de la pieza a ese momento (o NULL) |
@@ -76,6 +85,11 @@ o una aprobación de hace días) se aplica al calcularlo.
 FKs `ON DELETE RESTRICT` (pieza, usuario, motivo) y `SET NULL` (ejecución, inspección, asignación y limpieza de la
 re-limpieza, quien la pidió). DDL en
 [database-schema.sql](database-schema.sql) / [database-schema.mariadb.sql](database-schema.mariadb.sql), bloque 10.
+
+**v7.28:** tabla `toallas_adicionales` (una fila por cada «Toallas adicionales», solo-append): `habitacion_id`,
+`cantidad` (1 a 50), `usuario_id` (quien las entregó), `idempotency_key` (UNIQUE) y `created_at`; FK pieza
+`RESTRICT`, usuario `SET NULL`. Mismo bloque 10. La columna `toallas`, esta tabla y el permiso los agrega
+`scripts/migrate-add-toallas.php` (idempotente).
 
 - **Revisión vigente** (`revisionesVigentes()`, la que pinta el botón de la tarjeta) = la de `MAX(id)` de la pieza,
   **mientras la pieza no cambie de estado** (decisión de Nicolás, 05/10/2026: se reinicia como el estado de la pieza,
@@ -129,7 +143,8 @@ re-limpieza, quien la pidió). DDL en
 - **Protección:** la lista y el detalle de Habitaciones leen la revisión dentro de un `try`: si la tabla faltara (SQL
   de prod no corrido), esas pantallas igual cargan.
 - **Nunca:** escribe `auditorias`, `ejecuciones_checklist`, `alertas_activas`. `ReportesService` lee esta tabla solo
-  para dejar fuera las re-limpiezas (§3b) y para la columna «Recepción».
+  para dejar fuera las re-limpiezas (§3b) y para la columna «Recepción»; desde la v7.28, `ToallasService` la lee para
+  el reporte de toallas (§3c).
 
 ## 3b. Re-limpieza (`pedirRelimpieza()`, `vincularRelimpieza()`)
 
@@ -166,13 +181,40 @@ re-limpieza, quien la pidió). DDL en
   (inspecciones, SÍ, NO, % NO) y pestaña «Recepción» del Excel mensual (un bloque por hotel y el total). No se filtra
   por `kpis.excluido` (en prod lo tienen todos los roles menos Trabajador, Recepción incluida).
 
+## 3c. Toallas (v7.28, pedido del 16/11/2026)
+
+- **El SÍ pregunta las toallas.** Tras tocar SÍ, la ventana pasa a «¿Cuántas toallas dejaste en la pieza?»: botones
+  0 a 6 y «Más» (contador −/+ que parte en 7, tope 50). **Sin valor por defecto:** «Aprobar» se habilita recién al
+  elegir un número, y 0 es un dato (no «sin dato»). «Volver» regresa al SÍ / NO. Al guardar, el aviso dice
+  «Habitación 305 aprobada ✓ · 4 toallas», y si se vuelve a abrir la ventana: «Ya se revisó: aprobada (4 toallas) ·
+  14:32 · Carla…». El botón de la tarjeta no cambia («Aprobada · 14:32»).
+- **Obligatorio en el servidor:** lo exige `RevisionEntregaController` (no el servicio, igual que el motivo del rechazo
+  en la inspección: las llamadas internas no lo traen). Sin número, 400 `TOALLAS_REQUERIDAS` («… Si no ves la
+  pregunta, recarga la página.», para un celular con la ventana vieja); fuera de 0–50, 400 `TOALLAS_INVALIDAS`.
+- **El NO no lleva toallas:** si llegan, se ignoran y la columna queda NULL.
+- **Duplicados:** la firma del SÍ incluye el número (`si:4`), así que el mismo número reusa la clave y un reintento no
+  duplica; otro número va con clave nueva. En el servidor, `reintentoVigente()` exige también el mismo número en un
+  SÍ: la misma clave con otro número **no es reintento, es una corrección** y se guarda como revisión nueva (sin clave,
+  la regla de siempre). En el reporte vale el último SÍ de la pieza en el día; los anteriores salen en el detalle como
+  reemplazados.
+- **«Toallas adicionales»** (las que Recepción entrega aparte, en cualquier momento): menú ⋮ de la tarjeta, permiso
+  `toallas.registrar_adicionales`. Contador −/+ que parte en 1 (1 a 50) y «Registrar»; el aviso dice «Habitación 305:
+  2 toallas adicionales ✓». `POST /api/habitaciones/{id}/toallas-adicionales {cantidad, idempotency_key}`
+  (`ToallasService::registrarAdicionales`): 201 al guardar; misma clave, misma pieza y misma cantidad = reintento (200,
+  `repetida`); una clave usada para otra cosa se ignora. La ventana cambia de clave si cambia la cantidad. Errores: 400
+  `CANTIDAD_REQUERIDA` / `CANTIDAD_INVALIDA`, 404 `HABITACION_NO_ENCONTRADA`, 400 `ES_AREA_COMUN`. Deja
+  `habitacion.toallas_adicionales` en el `audit_log`.
+- **Cruce:** Reportes → Operaciones → Toallas (`ToallasService::reporte`): entregadas (pre-entrega + adicionales)
+  contra las recuperadas por la supervisora al inspeccionar ([auditoria.md](auditoria.md) §4.4). Sin áreas comunes ni
+  habitaciones de prueba.
+
 ## 4. Pantallas
 
-- **Habitaciones** (pantalla principal de Recepción): botón «Inspección pre-entrega» al pie de cada tarjeta para
-  quien tiene `revision_entrega.registrar`. El botón muestra la revisión vigente (`revision_vigente` en
+- **Habitaciones** (pantalla principal de Recepción): botón «Pre-entrega» (v7.28; antes «Inspección pre-entrega») al
+  pie de cada tarjeta para quien tiene `revision_entrega.registrar`. El botón muestra la revisión vigente (`revision_vigente` en
   `GET /api/habitaciones`): «Aprobada · 14:32» (verde) o «No aprobada · Baño sucio» (rojo), con la fecha si es de otro
   día («Aprobada · 04/10 18:10»); se puede volver a revisar. **Cuando la pieza cambia de estado** (se ensucia, empiezan a
-  limpiarla, la aprueban), el botón vuelve a «Inspección pre-entrega». Quien ve todas las piezas sin poder inspeccionar
+  limpiarla, la aprueban), el botón vuelve a «Pre-entrega». Quien ve todas las piezas sin poder inspeccionar
   (Supervisora) ve ese resultado como franja; si es un NO sobre una pieza aprobada y puede asignar, la franja es el
   botón «Re-limpiar» («No aprobada · Baño sucio · Re-limpiar», «… · En cola de Ana» o «Re-limpieza: Berta») y la
   tarjeta no se ve tenue. Para quien inspecciona, las piezas aprobadas no se ven semitransparentes (son las que más
@@ -181,8 +223,11 @@ re-limpieza, quien la pidió). DDL en
   `asignaciones.asignar_manual`): motivo y observaciones, trabajadoras con turno hoy en el hotel de la pieza con su
   carga total, «Que sea la siguiente de su cola» (marcada por defecto) y el aviso de que no suma en los KPIs.
 - **Ventana** (`views/componentes/modal-inspeccion-pre-entrega.php`, en el layout solo con `revision_entrega.registrar`):
-  paso 1 SÍ / NO; paso 2 (NO) motivos en botones grandes y «Tomar foto» (sin observaciones desde la v7.3). Plazo de 45 s por envío con
+  paso 1 SÍ / NO; paso 2 (SÍ, v7.28) las toallas y «Aprobar» (§3c); paso 2 (NO) motivos en botones grandes y «Tomar
+  foto» (sin observaciones desde la v7.3). Plazo de 45 s por envío con
   aviso de «señal lenta» a los 10 s; sin respuesta, guarda la clave y ofrece reintentar sin duplicar.
+- **Menú ⋮ de la tarjeta → «Toallas adicionales»** (v7.28, `toallas.registrar_adicionales`): contador y «Registrar»
+  dentro del mismo menú (§3c). Con este permiso el ⋮ aparece aunque no haya otra opción.
 - **Menú:** Recepción ve Habitaciones · Inspección · Tickets · Ajustes. «Inicio» se oculta a quien no tiene Inicio
   propio (`Support\PantallaInicio`, por permisos: inspecciona sin administrar ni supervisar); `/home` lo lleva a
   Habitaciones en el servidor.
@@ -209,7 +254,9 @@ re-limpieza, quien la pidió). DDL en
 `habitaciones.gestionar_edificios` (Supervisora; en prod, todo rol que tenía `ver_todas` menos Recepción). Admin
 tiene los tres. «Re-limpiar» no tiene permiso propio: es una asignación (`asignaciones.asignar_manual`, y
 `asignaciones.reordenar_cola_trabajador` para la prioridad). Los motivos de un NO se editan con `listas.editar`
-(v7.3). Ver [roles-permisos.md](roles-permisos.md). Endpoints en
+(v7.3). **v7.28:** `toallas.registrar_adicionales` (Recepción y Admin) para «Toallas adicionales»; las toallas del SÍ
+van con `revision_entrega.registrar`, sin permiso aparte (las recuperadas de la inspección usan
+`toallas.registrar_recuperadas`, ver [auditoria.md](auditoria.md) §4.4). Ver [roles-permisos.md](roles-permisos.md). Endpoints en
 [api-endpoints.md](api-endpoints.md) §19.
 
 ## 6. Pendientes y límites conocidos
@@ -227,3 +274,5 @@ tiene los tres. «Re-limpiar» no tiene permiso propio: es una asignación (`asi
 - **Interruptor prendido y sync:** si el `dirty` a Cloudbeds falla, el próximo sync puede devolver la pieza a aprobada,
   exactamente como con «Marcar sucia» a mano. La guarda de la carrera lectura/cambio del sync llega con la v6.17.
 - **Renombrar un motivo** cambia el texto en todo el historial (se guarda por id).
+- **Toallas adicionales mal anotadas (v7.28):** no se editan ni se borran desde la app, solo se agregan. El número del
+  SÍ, en cambio, se corrige con otro SÍ el mismo día (§3c).
