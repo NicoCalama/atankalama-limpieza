@@ -89,6 +89,8 @@ final class Kernel
         $router->get('/ajustes/cloudbeds', [$paginas, 'ajustesCloudbeds'], [$optionalAuth]);
         $router->get('/ajustes/hora-tarde', [$paginas, 'ajustesHoraTarde'], [$optionalAuth]);
         $router->get('/reportes', [$paginas, 'reportes'], [$optionalAuth]);
+        // v7.28: Reportes se divide en RRHH (/reportes) y Operaciones.
+        $router->get('/reportes/operaciones', [$paginas, 'reportesOperaciones'], [$optionalAuth]);
 
         // Auth público
         $router->post('/api/auth/login', [$auth, 'login']);
@@ -731,6 +733,15 @@ final class Kernel
         // Reportes y KPIs
         $reportes = new ReportesController();
         $router->get('/api/reportes/areas', [$reportes, 'areas'], [
+            $authCheck,
+            new PermissionCheck('reportes.ver'),
+        ]);
+        // v7.28: Reportes → Operaciones → Toallas.
+        $router->get('/api/reportes/toallas', [$reportes, 'toallas'], [
+            $authCheck,
+            new PermissionCheck('reportes.ver'),
+        ]);
+        $router->get('/api/reportes/toallas/exportar', [$reportes, 'toallasExportar'], [
             $authCheck,
             new PermissionCheck('reportes.ver'),
         ]);

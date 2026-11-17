@@ -46,7 +46,8 @@
                 </a>
                 <i data-lucide="bar-chart-3" class="w-6 h-6 text-gray-700 dark:text-gray-300 hidden md:block flex-shrink-0"></i>
                 <div class="min-w-0">
-                    <h1 class="text-lg font-semibold text-gray-900 dark:text-gray-100">Reportes</h1>
+                    <!-- v7.28: Reportes se divide en RRHH (esta pantalla) y Operaciones (/reportes/operaciones). -->
+                    <h1 class="text-lg font-semibold text-gray-900 dark:text-gray-100">Reportes · RRHH</h1>
                     <p class="text-xs text-gray-500 dark:text-gray-400 truncate" x-text="subtituloTxt()"></p>
                 </div>
             </div>

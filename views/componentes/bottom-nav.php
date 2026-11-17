@@ -88,6 +88,22 @@ if ($usuario->tienePermiso('espacios.ver')) {
     ];
 }
 
+// v7.28 (pedido del 16/11/2026): Reportes sale de Ajustes a su propio botón, que abre RRHH y Operaciones.
+// Con él Supervisora y Admin quedan con 8 botones + Salir (~41 px cada uno en 375 px).
+if ($usuario->tienePermiso('reportes.ver')) {
+    $items[] = [
+        'tipo' => 'menu',
+        'ruta' => '/reportes',
+        'icono' => 'bar-chart-3',
+        'label' => 'Reportes',
+        'activo' => str_starts_with($rutaActual, '/reportes'),
+        'hijos' => [
+            ['ruta' => '/reportes', 'label' => 'RRHH', 'icono' => 'users', 'detalle' => 'KPIs, mensual, bono, horas extras', 'activo' => $rutaActual === '/reportes'],
+            ['ruta' => '/reportes/operaciones', 'label' => 'Operaciones', 'icono' => 'layers', 'detalle' => 'Toallas', 'activo' => str_starts_with($rutaActual, '/reportes/operaciones')],
+        ],
+    ];
+}
+
 // Ajustes — visible para todos
 $items[] = [
     'ruta' => '/ajustes',
@@ -98,9 +114,31 @@ $items[] = [
 
 ?>
 
-<nav class="fixed bottom-0 left-0 right-0 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 md:hidden z-30 safe-area-bottom">
-    <div class="flex max-w-lg mx-auto">
-        <?php foreach ($items as $item): ?>
+<nav x-data="{ menuAbierto: null }" @keydown.escape.window="menuAbierto = null"
+     class="fixed bottom-0 left-0 right-0 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 md:hidden z-30 safe-area-bottom">
+    <?php foreach ($items as $i => $item): ?>
+        <?php if (($item['tipo'] ?? 'link') === 'menu'): ?>
+            <!-- Lista que abre el botón (v7.28: Reportes → RRHH / Operaciones), sobre la barra. -->
+            <div x-show="menuAbierto === <?= (int) $i ?>" x-cloak class="fixed inset-0 z-30 bg-black/30" @click="menuAbierto = null"></div>
+            <div x-show="menuAbierto === <?= (int) $i ?>" x-cloak x-transition
+                 class="absolute bottom-full left-2 right-2 mb-2 z-40 max-w-lg mx-auto bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-lg p-2 space-y-1"
+                 role="menu" aria-label="<?= htmlspecialchars((string) $item['label'], ENT_QUOTES, 'UTF-8') ?>">
+                <?php foreach ($item['hijos'] as $hijo): ?>
+                    <a href="<?= htmlspecialchars(u((string) $hijo['ruta']), ENT_QUOTES, 'UTF-8') ?>" role="menuitem"
+                       class="flex items-center gap-3 min-h-[52px] px-3 rounded-lg
+                              <?= $hijo['activo'] ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300' : 'text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700' ?>">
+                        <i data-lucide="<?= htmlspecialchars((string) $hijo['icono'], ENT_QUOTES, 'UTF-8') ?>" class="w-5 h-5 flex-shrink-0"></i>
+                        <span class="flex-1">
+                            <span class="block text-sm font-semibold"><?= htmlspecialchars((string) $hijo['label'], ENT_QUOTES, 'UTF-8') ?></span>
+                            <span class="block text-xs text-gray-500 dark:text-gray-400"><?= htmlspecialchars((string) $hijo['detalle'], ENT_QUOTES, 'UTF-8') ?></span>
+                        </span>
+                    </a>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+    <?php endforeach; ?>
+    <div class="relative z-40 flex max-w-lg mx-auto bg-white dark:bg-gray-800">
+        <?php foreach ($items as $i => $item): ?>
             <?php
             $clases = 'flex-1 min-w-0 min-h-[52px] flex flex-col items-center justify-center gap-0.5 transition-colors '
                 . ($item['activo']
@@ -109,7 +147,13 @@ $items[] = [
             $contenido = '<i data-lucide="' . htmlspecialchars((string) $item['icono'], ENT_QUOTES, 'UTF-8') . '" class="w-5 h-5"></i>'
                 . '<span class="text-[10px] leading-none truncate max-w-full px-0.5">' . htmlspecialchars((string) $item['label'], ENT_QUOTES, 'UTF-8') . '</span>';
             ?>
-            <?php if (($item['tipo'] ?? 'link') === 'accion'): ?>
+            <?php if (($item['tipo'] ?? 'link') === 'menu'): ?>
+                <button type="button" class="<?= $clases ?>" aria-haspopup="menu"
+                        :aria-expanded="menuAbierto === <?= (int) $i ?> ? 'true' : 'false'"
+                        @click="menuAbierto = menuAbierto === <?= (int) $i ?> ? null : <?= (int) $i ?>">
+                    <?= $contenido ?>
+                </button>
+            <?php elseif (($item['tipo'] ?? 'link') === 'accion'): ?>
                 <button type="button" class="<?= $clases ?>"
                         onclick="window.dispatchEvent(new CustomEvent('abrir-modal-ticket', { detail: {} }))">
                     <?= $contenido ?>

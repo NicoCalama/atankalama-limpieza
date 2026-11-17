@@ -110,6 +110,196 @@ final class ToallasService
         ];
     }
 
+    // ───────────────────────────── Reporte (Reportes → Operaciones → Toallas) ─────────────────────────────
+
+    /**
+     * Cruce de lo que entrega Recepción con lo que recupera Aseo en un período (días de Santiago, ambos inclusive).
+     *
+     * Reglas (plan v7.28):
+     *   - Entregadas = las de la pre-entrega + las adicionales. Si una pieza recibe más de un SÍ el mismo día, vale el
+     *     último (así se corrige un número mal puesto); los anteriores salen en el detalle como «reemplazada».
+     *   - Recuperadas = las de todas las inspecciones (también la de un rechazo y la de su re-limpieza).
+     *   - «Inspecciones sin dato»: aprobadas, con observación o rechazadas sin el número (el campo es opcional).
+     *   - No cuentan las habitaciones de prueba ni las áreas comunes.
+     *
+     * @return array{
+     *   totales: array<string, int>,
+     *   por_dia: list<array<string, mixed>>,
+     *   por_pieza: list<array<string, mixed>>
+     * }
+     */
+    public function reporte(string $desde, string $hasta, string $hotel = 'ambos'): array
+    {
+        [$ini, $fin] = Fechas::rangoUtc($desde, $hasta);
+        $filtroHotel = $hotel === 'ambos' ? '' : ' AND ho.codigo = ?';
+        $params = $hotel === 'ambos' ? [$ini, $fin] : [$ini, $fin, $hotel];
+        $piezas = 'h.es_espacio_comun = 0 AND ' . HabitacionesPrueba::sqlSinPrueba('h');
+
+        $registros = [];
+
+        // Pre-entrega: el SÍ con número. Se ordenan por id para quedarse con el último del día por pieza.
+        $ultimoSi = [];
+        $filasSi = Database::fetchAll(
+            "SELECT r.id, r.habitacion_id, r.toallas, r.created_at, h.numero, ho.codigo AS hotel_codigo, u.nombre AS persona
+               FROM #__revisiones_entrega r
+               JOIN #__habitaciones h ON h.id = r.habitacion_id
+               JOIN #__hoteles ho ON ho.id = h.hotel_id
+               JOIN #__usuarios u ON u.id = r.usuario_id
+              WHERE r.resultado = 'si' AND r.toallas IS NOT NULL
+                AND r.created_at >= ? AND r.created_at < ?{$filtroHotel} AND {$piezas}
+              ORDER BY r.id",
+            $params
+        );
+        foreach ($filasSi as $f) {
+            $ultimoSi[(int) $f['habitacion_id'] . '|' . Fechas::fechaLocalDeUtc((string) $f['created_at'])] = (int) $f['id'];
+        }
+        foreach ($filasSi as $f) {
+            $clave = (int) $f['habitacion_id'] . '|' . Fechas::fechaLocalDeUtc((string) $f['created_at']);
+            $registros[] = $this->registro($f, 'pre_entrega', (int) $f['toallas'], $ultimoSi[$clave] === (int) $f['id']);
+        }
+
+        foreach (Database::fetchAll(
+            "SELECT t.id, t.habitacion_id, t.cantidad, t.created_at, h.numero, ho.codigo AS hotel_codigo, u.nombre AS persona
+               FROM #__toallas_adicionales t
+               JOIN #__habitaciones h ON h.id = t.habitacion_id
+               JOIN #__hoteles ho ON ho.id = h.hotel_id
+          LEFT JOIN #__usuarios u ON u.id = t.usuario_id
+              WHERE t.created_at >= ? AND t.created_at < ?{$filtroHotel} AND {$piezas}
+              ORDER BY t.id",
+            $params
+        ) as $f) {
+            $registros[] = $this->registro($f, 'adicionales', (int) $f['cantidad'], true);
+        }
+
+        $sinDato = [];
+        foreach (Database::fetchAll(
+            "SELECT a.id, a.habitacion_id, a.toallas_recuperadas, a.created_at, h.numero, ho.codigo AS hotel_codigo, u.nombre AS persona
+               FROM #__auditorias a
+               JOIN #__habitaciones h ON h.id = a.habitacion_id
+               JOIN #__hoteles ho ON ho.id = h.hotel_id
+               JOIN #__usuarios u ON u.id = a.auditor_id
+              WHERE a.veredicto IN ('aprobado', 'aprobado_con_observacion', 'rechazado')
+                AND a.created_at >= ? AND a.created_at < ?{$filtroHotel} AND {$piezas}
+              ORDER BY a.id",
+            $params
+        ) as $f) {
+            if ($f['toallas_recuperadas'] === null) {
+                $sinDato[] = ['habitacion_id' => (int) $f['habitacion_id'], 'fecha' => Fechas::fechaLocalDeUtc((string) $f['created_at']), 'numero' => (string) $f['numero'], 'hotel_codigo' => (string) $f['hotel_codigo']];
+                continue;
+            }
+            $registros[] = $this->registro($f, 'recuperadas', (int) $f['toallas_recuperadas'], true);
+        }
+
+        $vacio = ['entregadas_pre_entrega' => 0, 'adicionales' => 0, 'entregadas' => 0, 'recuperadas' => 0, 'diferencia' => 0, 'inspecciones_sin_dato' => 0];
+        $totales = $vacio;
+        $porDia = [];
+        $porPieza = [];
+        $sumar = static function (array &$acc, array $r): void {
+            if (!$r['cuenta']) {
+                return;
+            }
+            $campo = match ($r['tipo']) {
+                'pre_entrega' => 'entregadas_pre_entrega',
+                'adicionales' => 'adicionales',
+                default => 'recuperadas',
+            };
+            $acc[$campo] += $r['cantidad'];
+            if ($r['tipo'] !== 'recuperadas') {
+                $acc['entregadas'] += $r['cantidad'];
+            }
+            $acc['diferencia'] = $acc['entregadas'] - $acc['recuperadas'];
+        };
+
+        usort($registros, static fn (array $a, array $b): int => strcmp($a['created_at'], $b['created_at']));
+        foreach ($registros as $r) {
+            $sumar($totales, $r);
+            $porDia[$r['fecha']] ??= ['fecha' => $r['fecha']] + $vacio;
+            $sumar($porDia[$r['fecha']], $r);
+            $porPieza[$r['habitacion_id']] ??= ['habitacion_id' => $r['habitacion_id'], 'numero' => $r['numero'], 'hotel_codigo' => $r['hotel_codigo']] + $vacio + ['detalle' => []];
+            $sumar($porPieza[$r['habitacion_id']], $r);
+            $porPieza[$r['habitacion_id']]['detalle'][] = $r;
+        }
+        foreach ($sinDato as $s) {
+            $totales['inspecciones_sin_dato']++;
+            $porDia[$s['fecha']] ??= ['fecha' => $s['fecha']] + $vacio;
+            $porDia[$s['fecha']]['inspecciones_sin_dato']++;
+            $porPieza[$s['habitacion_id']] ??= ['habitacion_id' => $s['habitacion_id'], 'numero' => $s['numero'], 'hotel_codigo' => $s['hotel_codigo']] + $vacio + ['detalle' => []];
+            $porPieza[$s['habitacion_id']]['inspecciones_sin_dato']++;
+        }
+
+        ksort($porDia);
+        $porPieza = array_values($porPieza);
+        usort($porPieza, static fn (array $a, array $b): int => [$a['hotel_codigo'], $a['numero']] <=> [$b['hotel_codigo'], $b['numero']]);
+
+        return ['totales' => $totales, 'por_dia' => array_values($porDia), 'por_pieza' => $porPieza];
+    }
+
+    /**
+     * Las tres hojas del Excel del reporte: por día, por pieza y el detalle de cada registro.
+     *
+     * @return array<string, list<list<string|int|float|null>>>
+     */
+    public function hojasReporte(string $desde, string $hasta, string $hotel = 'ambos'): array
+    {
+        $rep = $this->reporte($desde, $hasta, $hotel);
+        $encabezado = ['Entregadas en pre-entrega', 'Adicionales', 'Entregadas (total)', 'Recuperadas por Aseo', 'Diferencia', 'Inspecciones sin dato'];
+        $cifras = static fn (array $f): array => [
+            $f['entregadas_pre_entrega'], $f['adicionales'], $f['entregadas'], $f['recuperadas'], $f['diferencia'], $f['inspecciones_sin_dato'],
+        ];
+        $fecha = static fn (string $iso): string => implode('/', array_reverse(explode('-', $iso)));
+        $hotelNombre = static fn (string $c): string => $c === 'inn' ? 'Atan INN' : 'Atankalama';
+
+        $dias = [array_merge(['Fecha'], $encabezado)];
+        foreach ($rep['por_dia'] as $d) {
+            $dias[] = array_merge([$fecha($d['fecha'])], $cifras($d));
+        }
+        $dias[] = array_merge(['TOTAL'], $cifras($rep['totales']));
+
+        $piezas = [array_merge(['Hotel', 'Habitación'], $encabezado)];
+        $detalle = [['Fecha', 'Hora', 'Hotel', 'Habitación', 'Registro', 'Toallas', 'Persona', '¿Cuenta?']];
+        foreach ($rep['por_pieza'] as $p) {
+            $piezas[] = array_merge([$hotelNombre($p['hotel_codigo']), $p['numero']], $cifras($p));
+            foreach ($p['detalle'] as $r) {
+                $detalle[] = [
+                    $fecha($r['fecha']), $r['hora'], $hotelNombre($p['hotel_codigo']), $p['numero'],
+                    self::nombreTipo($r['tipo']), $r['cantidad'], $r['persona'], $r['cuenta'] ? 'Sí' : 'No (la reemplazó otra del mismo día)',
+                ];
+            }
+        }
+
+        return ['Por día' => $dias, 'Por pieza' => $piezas, 'Detalle' => $detalle];
+    }
+
+    public static function nombreTipo(string $tipo): string
+    {
+        return match ($tipo) {
+            'pre_entrega' => 'Pre-entrega (Recepción)',
+            'adicionales' => 'Adicionales (Recepción)',
+            default => 'Recuperadas (inspección)',
+        };
+    }
+
+    /**
+     * @param array<string, mixed> $f
+     * @return array<string, mixed>
+     */
+    private function registro(array $f, string $tipo, int $cantidad, bool $cuenta): array
+    {
+        $creado = (string) $f['created_at'];
+        return [
+            'tipo' => $tipo,
+            'habitacion_id' => (int) $f['habitacion_id'],
+            'numero' => (string) $f['numero'],
+            'hotel_codigo' => (string) $f['hotel_codigo'],
+            'cantidad' => $cantidad,
+            'persona' => $f['persona'] !== null ? (string) $f['persona'] : null,
+            'created_at' => $creado,
+            'fecha' => Fechas::fechaLocalDeUtc($creado),
+            'hora' => Fechas::horaMinutoLocalDeUtc($creado),
+            'cuenta' => $cuenta,
+        ];
+    }
+
     /** @return array<string, mixed>|null */
     private function buscarPorClave(string $key): ?array
     {

@@ -10,6 +10,7 @@ use Atankalama\Limpieza\Helpers\ExcelExport;
 use Atankalama\Limpieza\Services\BonoAseoService;
 use Atankalama\Limpieza\Services\ReportesService;
 use Atankalama\Limpieza\Services\RevisionEntregaService;
+use Atankalama\Limpieza\Services\ToallasService;
 
 final class ReportesController
 {
@@ -49,6 +50,36 @@ final class ReportesController
         return Response::ok($this->service->resumenAreas($desde, $hasta, $hotel) + [
             'filtros' => ['desde' => $desde, 'hasta' => $hasta, 'hotel' => $hotel],
         ]);
+    }
+
+    /**
+     * GET /api/reportes/toallas?desde&hasta&hotel — v7.28, Reportes → Operaciones → Toallas: lo que entrega Recepción
+     * (pre-entrega + adicionales) contra lo que recupera Aseo al inspeccionar. Ver ToallasService::reporte().
+     */
+    public function toallas(Request $request): Response
+    {
+        $usuario = $request->usuario;
+        if ($usuario === null || !$usuario->tienePermiso('reportes.ver')) {
+            return Response::error('SIN_PERMISO', 'No tienes permiso para ver reportes.', 403);
+        }
+        [$desde, $hasta, $hotel] = $this->parsearFiltros($request);
+        return Response::ok((new ToallasService())->reporte($desde, $hasta, $hotel) + [
+            'filtros' => ['desde' => $desde, 'hasta' => $hasta, 'hotel' => $hotel],
+        ]);
+    }
+
+    /** GET /api/reportes/toallas/exportar?desde&hasta&hotel — el mismo reporte en Excel (por día, por pieza, detalle). */
+    public function toallasExportar(Request $request): Response
+    {
+        $usuario = $request->usuario;
+        if ($usuario === null || !$usuario->tienePermiso('reportes.ver')) {
+            return Response::error('SIN_PERMISO', 'Sin permiso.', 403);
+        }
+        [$desde, $hasta, $hotel] = $this->parsearFiltros($request);
+        return ExcelExport::responderHojas(
+            (new ToallasService())->hojasReporte($desde, $hasta, $hotel),
+            "toallas_{$desde}_{$hasta}.xlsx"
+        )->conHeader('Cache-Control', 'no-store');
     }
 
     /** GET /api/reportes/kpis */

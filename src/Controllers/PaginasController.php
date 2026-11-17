@@ -469,7 +469,28 @@ final class PaginasController
         }
         return View::conLayout('reportes', [
             'usuario' => $request->usuario,
-            'titulo'  => 'Reportes',
+            'titulo'  => 'Reportes · RRHH',
+        ]);
+    }
+
+    /**
+     * /reportes/operaciones (v7.28): reportes de la operación del hotel. Parte con Toallas (lo que entrega Recepción
+     * contra lo que recupera Aseo). Mismo permiso que RRHH (reportes.ver).
+     */
+    public function reportesOperaciones(Request $request): Response
+    {
+        if ($request->usuario === null) {
+            return self::redirect('/login');
+        }
+        if ($request->usuario->requiereCambioPwd) {
+            return self::redirect('/cambiar-contrasena');
+        }
+        if (!$request->usuario->tienePermiso('reportes.ver')) {
+            return self::redirect('/home');
+        }
+        return View::conLayout('reportes-operaciones', [
+            'usuario' => $request->usuario,
+            'titulo'  => 'Reportes · Operaciones',
         ]);
     }
 

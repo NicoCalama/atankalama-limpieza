@@ -108,14 +108,7 @@ $secciones = [
         'descripcion' => 'Qué pasa cuando una habitación sale de mantención o de cerrada',
         'visible' => $usuario->tienePermiso('cloudbeds.configurar_credenciales'),
     ],
-    [
-        'ruta' => '/reportes',
-        'icono' => 'bar-chart-3',
-        'label' => 'Reportes',
-        'letra_indice' => 7, // Reporte[s]
-        'descripcion' => 'Indicadores y reportes operativos',
-        'visible' => $usuario->tienePermiso('reportes.ver'),
-    ],
+    // v7.28: Reportes salió de Ajustes a su propio ítem del menú (RRHH / Operaciones).
     [
         'ruta' => '/ajustes/versiones',
         'icono' => 'git-branch',
