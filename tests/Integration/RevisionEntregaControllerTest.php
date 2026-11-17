@@ -95,7 +95,7 @@ final class RevisionEntregaControllerTest extends TestCase
 
     public function testRegistrarResponde201YLaMismaClaveDevuelveLaRepetida(): void
     {
-        $cuerpo = ['habitacion_id' => (string) $this->hab101, 'resultado' => 'si', 'idempotency_key' => 'k-1'];
+        $cuerpo = ['habitacion_id' => (string) $this->hab101, 'resultado' => 'si', 'idempotency_key' => 'k-1', 'toallas' => '4'];
 
         $primera = $this->ok($this->ctrl->registrar($this->req('POST', $cuerpo)), 201);
         $this->assertSame('si', $primera['revision']['resultado']);
@@ -166,7 +166,7 @@ final class RevisionEntregaControllerTest extends TestCase
         $this->error($this->ctrl->registrar($this->req('POST', ['resultado' => 'si'])), 400, 'PARAMETROS_INVALIDOS');
         $this->error($this->ctrl->registrar($this->req('POST', ['habitacion_id' => (string) $this->hab101, 'resultado' => 'tal vez'])), 400, 'RESULTADO_INVALIDO');
         $this->error($this->ctrl->registrar($this->req('POST', ['habitacion_id' => (string) $this->hab101, 'resultado' => 'no'])), 400, 'MOTIVO_REQUERIDO');
-        $this->error($this->ctrl->registrar($this->req('POST', ['habitacion_id' => '99999', 'resultado' => 'si'])), 404, 'HABITACION_NO_ENCONTRADA');
+        $this->error($this->ctrl->registrar($this->req('POST', ['habitacion_id' => '99999', 'resultado' => 'si', 'toallas' => '2'])), 404, 'HABITACION_NO_ENCONTRADA');
 
         $no = $this->ok($this->ctrl->registrar($this->req('POST', [
             'habitacion_id' => (string) $this->hab101, 'resultado' => 'no', 'motivo_id' => (string) $this->motivo, 'comentario' => 'pelos',
@@ -190,7 +190,7 @@ final class RevisionEntregaControllerTest extends TestCase
      */
     public function testLaListaDeHabitacionesTraeLaInspeccionVigente(): void
     {
-        $this->ctrl->registrar($this->req('POST', ['habitacion_id' => (string) $this->hab101, 'resultado' => 'si']));
+        $this->ctrl->registrar($this->req('POST', ['habitacion_id' => (string) $this->hab101, 'resultado' => 'si', 'toallas' => '2']));
 
         $r = new Request(metodo: 'GET', path: '/api/habitaciones', cuerpo: [], ruta: [], query: [], cookies: [], headers: []);
         $r->usuario = $this->usuario(['habitaciones.ver_todas']);
@@ -266,5 +266,36 @@ final class RevisionEntregaControllerTest extends TestCase
 
         $r->usuario = $this->usuario(['revision_entrega.registrar']);
         $this->error((new ReportesController())->revisionEntrega($r), 403, 'SIN_PERMISO');
+    }
+
+    /**
+     * v7.28: el SÍ lleva las toallas que Recepción dejó en la pieza (0 a 50, obligatorio); el NO no las lleva. La
+     * misma clave con otro número es una corrección, no un reintento: queda como revisión nueva.
+     */
+    public function testElSiExigeLasToallasYLasGuarda(): void
+    {
+        $base = ['habitacion_id' => (string) $this->hab101, 'resultado' => 'si'];
+        $this->error($this->ctrl->registrar($this->req('POST', $base)), 400, 'TOALLAS_REQUERIDAS');
+        $this->error($this->ctrl->registrar($this->req('POST', $base + ['toallas' => ''])), 400, 'TOALLAS_REQUERIDAS');
+        $this->error($this->ctrl->registrar($this->req('POST', $base + ['toallas' => '51'])), 400, 'TOALLAS_INVALIDAS');
+        $this->error($this->ctrl->registrar($this->req('POST', $base + ['toallas' => '-1'])), 400, 'TOALLAS_INVALIDAS');
+        $this->assertSame(0, (int) Database::fetchColumn('SELECT COUNT(*) FROM revisiones_entrega'), 'nada quedó guardado');
+
+        $cero = $this->ok($this->ctrl->registrar($this->req('POST', $base + ['toallas' => '0'])), 201);
+        $this->assertSame(0, $cero['revision']['toallas'], 'cero toallas es un dato, no «sin dato»');
+
+        $conClave = $base + ['toallas' => '3', 'idempotency_key' => 'k-toallas'];
+        $tres = $this->ok($this->ctrl->registrar($this->req('POST', $conClave)), 201)['revision'];
+        $this->assertSame(3, $tres['toallas']);
+        $repetida = $this->ok($this->ctrl->registrar($this->req('POST', $conClave)));
+        $this->assertTrue($repetida['repetida'], 'mismo número: es un reintento');
+        $corregida = $this->ok($this->ctrl->registrar($this->req('POST', ['toallas' => '4'] + $conClave)), 201);
+        $this->assertFalse($corregida['repetida'], 'otro número con la misma clave: revisión nueva');
+        $this->assertSame(4, $corregida['revision']['toallas']);
+
+        $no = $this->ok($this->ctrl->registrar($this->req('POST', [
+            'habitacion_id' => (string) $this->hab101, 'resultado' => 'no', 'motivo_id' => (string) $this->motivo, 'toallas' => '5',
+        ])), 201);
+        $this->assertNull($no['revision']['toallas'], 'el NO no lleva toallas');
     }
 }

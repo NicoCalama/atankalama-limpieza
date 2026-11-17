@@ -2,6 +2,7 @@
 // Spec: docs/revision-entrega.md. Servido por PaginasController::servirRecurso (nada va al docroot).
 //
 // Paso 1: «¿La habitación está en condiciones para entregarse a un cliente?» SÍ / NO.
+// Paso 2 (SÍ, v7.28): «¿Cuántas toallas dejaste en la pieza?» (0 a 50, obligatorio) y recién ahí se aprueba.
 // Paso 2 (NO): el checklist de motivos (uno), observaciones y foto.
 
 // Plazo de un envío y desde cuándo avisar que la señal está lenta (sin cortar todavía).
@@ -59,8 +60,14 @@ async function postInspeccionConPlazo(url, formData, plazoMs) {
 function modalInspeccionPreEntrega() {
     return {
         abierto: false,
-        paso: 'pregunta', // 'pregunta' | 'no'
+        paso: 'pregunta', // 'pregunta' | 'toallas' | 'no'
         hab: null,
+
+        // v7.28: toallas que Recepción deja en la pieza al aprobarla. null = todavía no elige (no hay valor por
+        // defecto: tiene que tocar un número). «Más» abre el contador para 7 o más.
+        toallas: null,
+        toallasMas: false,
+        MAX_TOALLAS: 50,
 
         motivos: [],
         noEnsucia: false,
@@ -91,6 +98,8 @@ function modalInspeccionPreEntrega() {
             this.hab = detalle.habitacion;
             this.paso = 'pregunta';
             this.motivoId = null;
+            this.toallas = null;
+            this.toallasMas = false;
             this.quitarFoto();
             this.procesandoFoto = false;
             this.lento = false;
@@ -147,8 +156,37 @@ function modalInspeccionPreEntrega() {
             this.reintentar = false;
         },
 
+        // v7.28: el SÍ pasa primero por las toallas.
+        irASi() {
+            if (this.enviando) return;
+            this.paso = 'toallas';
+            this.error = '';
+            this.reintentar = false;
+            this.$nextTick(function () { lucide.createIcons(); });
+        },
+
+        elegirToallas(n) {
+            if (this.enviando) return;
+            this.toallas = n;
+            this.toallasMas = false;
+        },
+
+        abrirToallasMas() {
+            if (this.enviando) return;
+            this.toallasMas = true;
+            if (this.toallas === null || this.toallas < 7) this.toallas = 7;
+        },
+
+        cambiarToallas(delta) {
+            if (this.enviando) return;
+            var n = (this.toallas === null ? 7 : this.toallas) + delta;
+            this.toallas = Math.max(0, Math.min(this.MAX_TOALLAS, n));
+        },
+
+        // Misma respuesta = misma firma = misma clave (reintento). Desde la v7.28 el SÍ incluye el número de toallas:
+        // si Recepción lo cambia, va con clave nueva (y el servidor lo guarda como corrección).
         firma(resultado) {
-            return resultado === 'si' ? 'si' : 'no:' + this.motivoId;
+            return resultado === 'si' ? 'si:' + this.toallas : 'no:' + this.motivoId;
         },
 
         claveDe(firma) {
@@ -165,6 +203,7 @@ function modalInspeccionPreEntrega() {
         async enviar(resultado) {
             if (this.enviando || !this.hab) return;
             if (resultado === 'no' && (this.motivoId === null || this.procesandoFoto)) return;
+            if (resultado === 'si' && this.toallas === null) return;
 
             var hab = this.hab;
             var firma = this.firma(resultado);
@@ -176,7 +215,10 @@ function modalInspeccionPreEntrega() {
             if (resultado === 'no') {
                 fd.append('motivo_id', String(this.motivoId));
                 if (this.foto) fd.append('foto', this.foto, this.foto.name || 'foto.jpg');
+            } else {
+                fd.append('toallas', String(this.toallas));
             }
+            var toallasEnviadas = this.toallas;
 
             this.enviando = resultado;
             this.error = '';
@@ -199,7 +241,8 @@ function modalInspeccionPreEntrega() {
                     if (r.json.data.foto_fallida) {
                         this.mostrarToast('El aviso llegó, pero la foto no se pudo subir: ' + r.json.data.foto_fallida, 'aviso', 5000);
                     } else if (resultado === 'si') {
-                        this.mostrarToast('Habitación ' + hab.numero + ' aprobada ✓', 'ok', 2500);
+                        this.mostrarToast('Habitación ' + hab.numero + ' aprobada ✓ · ' + toallasEnviadas
+                            + (toallasEnviadas === 1 ? ' toalla' : ' toallas'), 'ok', 2500);
                     } else {
                         this.mostrarToast('Aviso enviado a las supervisoras', 'ok', 2500);
                     }
@@ -223,7 +266,7 @@ function modalInspeccionPreEntrega() {
                 // queda guardada: si se reintenta lo mismo, el servidor no duplica.
                 inspeccionPendientes[hab.id] = { firma: firma, clave: clave, t: Date.now() };
                 this.error = resultado === 'si'
-                    ? 'No pudimos confirmar si se guardó. Revisa la señal y vuelve a tocar SÍ: si ya había llegado, no se duplica.'
+                    ? 'No pudimos confirmar si se guardó. Revisa la señal y vuelve a tocar Aprobar: si ya había llegado, no se duplica.'
                     : 'No pudimos confirmar si se guardó. Revisa la señal y toca Reintentar: si ya había llegado, no se duplica.';
                 this.reintentar = true;
             } finally {
@@ -268,7 +311,9 @@ function modalInspeccionPreEntrega() {
             var r = this.hab && this.hab.revision_vigente;
             if (!r) return '';
             var nombre = String(r.usuario_nombre || '').trim().split(/\s+/)[0] || '';
-            var que = r.resultado === 'si' ? 'aprobada' : 'no aprobada (' + (r.motivo_nombre || '') + ')';
+            var que = r.resultado === 'si'
+                ? 'aprobada' + (r.toallas !== null && r.toallas !== undefined ? ' (' + r.toallas + (r.toallas === 1 ? ' toalla)' : ' toallas)') : '')
+                : 'no aprobada (' + (r.motivo_nombre || '') + ')';
             var p = String(r.fecha_local || '').split('-');
             var cuando = r.fecha_local === window.hoyServidor()
                 ? r.hora_local

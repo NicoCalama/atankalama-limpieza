@@ -86,8 +86,16 @@ final class MigracionRevisionEntregaTest extends TestCase
 
         $this->assertSame(8, (int) Database::fetchColumn('SELECT COUNT(*) FROM motivos_revision_entrega'));
 
+        // Lo que se sumó después (v7.28, revisiones_entrega.toallas) lo trae su propia migración.
+        ob_start();
+        try {
+            include dirname(__DIR__, 2) . '/scripts/migrate-add-toallas.php';
+        } finally {
+            ob_end_clean();
+        }
         EsquemaService::limpiarCache();
-        $this->assertTrue((new EsquemaService())->faltantes(true)['ok'], 'el verificador de esquema queda sin faltantes');
+        $esquema = (new EsquemaService())->faltantes(true);
+        $this->assertTrue($esquema['ok'], 'el verificador de esquema queda sin faltantes: ' . json_encode($esquema));
     }
 
     public function testCorrerlaDosVecesNoDuplicaNada(): void

@@ -106,6 +106,13 @@ final class AuditoriaController
         }
         $conMotivo = in_array($veredicto, [Auditoria::VEREDICTO_RECHAZADO, Auditoria::VEREDICTO_SIN_INSPECCION], true);
 
+        // v7.28: toallas recuperadas (opcional). Recepción también inspecciona y no las anota: tiene su propio
+        // permiso. Vacío = sin dato.
+        $toallas = $request->inputInt('toallas_recuperadas');
+        if ($toallas !== null && !$request->usuario->tienePermiso('toallas.registrar_recuperadas')) {
+            return Response::error('PERMISO_INSUFICIENTE', 'Falta permiso toallas.registrar_recuperadas.', 403);
+        }
+
         try {
             $auditoria = $this->servicio()->emitirVeredicto(
                 $habitacionId,
@@ -114,6 +121,7 @@ final class AuditoriaController
                 null,
                 $itemsIds,
                 $conMotivo ? $motivoId : null,
+                $toallas,
             );
         } catch (AuditoriaException | ChecklistException $e) {
             // ChecklistException: ítems desmarcados que no son del checklist (400 ITEMS_DESMARCADOS_INVALIDO).

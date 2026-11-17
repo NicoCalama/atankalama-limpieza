@@ -23,6 +23,8 @@ use Atankalama\Limpieza\Services\HotelService;
 use Atankalama\Limpieza\Services\ListasOpcionesException;
 use Atankalama\Limpieza\Services\ListasOpcionesService;
 use Atankalama\Limpieza\Services\RevisionEntregaService;
+use Atankalama\Limpieza\Services\ToallasException;
+use Atankalama\Limpieza\Services\ToallasService;
 
 final class HabitacionesController
 {
@@ -583,6 +585,30 @@ final class HabitacionesController
     public function quitarDesocupada(Request $request): Response
     {
         return $this->cambiarDesocupada($request, false);
+    }
+
+    /**
+     * POST /api/habitaciones/{id}/toallas-adicionales
+     * v7.28: Recepción anota las toallas adicionales que entregó para la pieza. Body: {cantidad: 1..50,
+     * idempotency_key?}. Gateado por toallas.registrar_adicionales. Ver ToallasService.
+     */
+    public function toallasAdicionales(Request $request): Response
+    {
+        $id = $request->rutaInt('id');
+        if ($id === null || $request->usuario === null) {
+            return Response::error('ID_INVALIDO', 'ID de habitación inválido.', 400);
+        }
+        $cantidad = $request->inputInt('cantidad');
+        if ($cantidad === null) {
+            return Response::error('CANTIDAD_REQUERIDA', 'Indica cuántas toallas entregaste.', 400);
+        }
+        $key = $request->inputString('idempotency_key');
+        try {
+            $r = (new ToallasService())->registrarAdicionales($id, $cantidad, $request->usuario->id, $key !== '' ? $key : null);
+        } catch (ToallasException $e) {
+            return Response::error($e->codigo, $e->getMessage(), $e->httpStatus);
+        }
+        return Response::ok($r, $r['repetida'] ? 200 : 201);
     }
 
     private function cambiarDesocupada(Request $request, bool $marcar): Response

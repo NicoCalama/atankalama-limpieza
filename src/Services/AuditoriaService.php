@@ -46,9 +46,13 @@ final class AuditoriaService
         ?string $comentario = null,
         array $itemsDesmarcados = [],
         ?int $motivoId = null,
+        ?int $toallasRecuperadas = null,
     ): Auditoria {
         if (!in_array($veredicto, Auditoria::VEREDICTOS_VALIDOS, true)) {
             throw new AuditoriaException('VEREDICTO_INVALIDO', "Veredicto inválido: {$veredicto}.", 400);
+        }
+        if ($toallasRecuperadas !== null) {
+            $this->validarToallasRecuperadas($habitacionId, $veredicto, $toallasRecuperadas);
         }
 
         // Un mismo ítem repetido (p.ej. [3, 3]) no es un error del auditor: se cuenta una vez.
@@ -138,14 +142,14 @@ final class AuditoriaService
         // La escritura a Cloudbeds queda afuera: es una llamada de red y no debe retener el lock.
         [$auditoriaId, $ejecucion] = Database::transactionImmediate(function () use (
             $habitacionId, $auditorId, $veredicto, $comentario, $itemsDesmarcados, $admiteDesmarcados,
-            $itemsJson, $nuevoEstadoHab, $origenCambio, $motivoGuardado
+            $itemsJson, $nuevoEstadoHab, $origenCambio, $motivoGuardado, $toallasRecuperadas
         ): array {
             $ejecucion = $this->ejecucionAuditable($habitacionId, Database::forUpdate());
 
             try {
                 Database::execute(
-                    'INSERT INTO #__auditorias (ejecucion_id, habitacion_id, auditor_id, veredicto, comentario, items_desmarcados_json, motivo_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
-                    [$ejecucion->id, $habitacionId, $auditorId, $veredicto, $comentario, $itemsJson, $motivoGuardado]
+                    'INSERT INTO #__auditorias (ejecucion_id, habitacion_id, auditor_id, veredicto, comentario, items_desmarcados_json, motivo_id, toallas_recuperadas) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                    [$ejecucion->id, $habitacionId, $auditorId, $veredicto, $comentario, $itemsJson, $motivoGuardado, $toallasRecuperadas]
                 );
             } catch (\PDOException $e) {
                 // 23000 = el UNIQUE de auditorias.ejecucion_id: otra auditoría ganó la carrera.
@@ -208,9 +212,33 @@ final class AuditoriaService
             'habitacion_id' => $habitacionId,
             'veredicto' => $veredicto,
             'items_desmarcados' => $itemsDesmarcados,
+            'toallas_recuperadas' => $toallasRecuperadas,
         ]);
 
         return Auditoria::desdeFila(Database::fetchOne('SELECT * FROM #__auditorias WHERE id = ?', [$auditoriaId]));
+    }
+
+    /**
+     * v7.28: las toallas recuperadas (opcionales) van de 0 a 50 y solo en una inspección de verdad de una pieza de
+     * huésped: aprobado, aprobado con observación o rechazado. En «No se pudo inspeccionar» no se entró a la pieza,
+     * el cierre automático no lo hace una persona y un área común no tiene toallas de huésped.
+     */
+    private function validarToallasRecuperadas(int $habitacionId, string $veredicto, int $toallas): void
+    {
+        if (!in_array($veredicto, [
+            Auditoria::VEREDICTO_APROBADO,
+            Auditoria::VEREDICTO_APROBADO_CON_OBSERVACION,
+            Auditoria::VEREDICTO_RECHAZADO,
+        ], true)) {
+            throw new AuditoriaException('TOALLAS_NO_APLICA', 'Las toallas recuperadas se anotan solo al aprobar o rechazar la pieza.', 400);
+        }
+        if ($toallas < 0 || $toallas > RevisionEntregaService::MAX_TOALLAS) {
+            throw new AuditoriaException('TOALLAS_INVALIDAS', 'La cantidad de toallas va de 0 a ' . RevisionEntregaService::MAX_TOALLAS . '.', 400);
+        }
+        $habitacion = $this->habitaciones->obtener($habitacionId);
+        if ($habitacion !== null && $habitacion->esEspacioComun) {
+            throw new AuditoriaException('TOALLAS_NO_APLICA', 'Un área común no lleva toallas recuperadas.', 400);
+        }
     }
 
     /**

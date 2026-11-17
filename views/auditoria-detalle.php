@@ -153,6 +153,13 @@ require_once __DIR__ . '/componentes/badge-estado.php';
                             <p class="text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap" x-text="auditoria.comentario"></p>
                         </div>
                     </template>
+                    <!-- v7.28 -->
+                    <template x-if="auditoria.toallas_recuperadas !== null && auditoria.toallas_recuperadas !== undefined">
+                        <div class="pt-3 border-t border-gray-200 dark:border-gray-700">
+                            <p class="text-xs text-gray-500 dark:text-gray-400 mb-1 uppercase tracking-wide">Toallas recuperadas</p>
+                            <p class="text-sm text-gray-800 dark:text-gray-200" x-text="auditoria.toallas_recuperadas"></p>
+                        </div>
+                    </template>
                     <template x-if="auditoria.items_desmarcados && auditoria.items_desmarcados.length > 0">
                         <div class="pt-3 border-t border-gray-200 dark:border-gray-700">
                             <p class="text-xs text-gray-500 dark:text-gray-400 mb-1 uppercase tracking-wide">
@@ -281,6 +288,42 @@ require_once __DIR__ . '/componentes/badge-estado.php';
                 </div>
             </template>
 
+            <!-- v7.28: toallas recuperadas de la pieza (opcional; vacío = sin dato). Solo piezas de huésped y solo con
+                 permiso (Recepción también inspecciona y no las anota). No va en «No se pudo inspeccionar»: no se entró.
+                 Se cruzan con las que dejó Recepción en Reportes → Operaciones → Toallas. -->
+            <template x-if="!esAuditada && !esEspacio && puedeToallasRecuperadas && modo !== 'sin_inspeccion'">
+                <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4">
+                    <div class="flex items-baseline justify-between gap-2 mb-2">
+                        <p class="text-sm font-medium text-gray-700 dark:text-gray-300">Toallas recuperadas <span class="font-normal text-gray-500 dark:text-gray-400">(opcional)</span></p>
+                        <button type="button" x-show="toallasRecuperadas !== null" @click="toallasRecuperadas = null; toallasMas = false" :disabled="enviando"
+                                class="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline min-h-[32px]">Sin dato</button>
+                    </div>
+                    <div class="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Toallas recuperadas">
+                        <template x-for="n in [0, 1, 2, 3, 4, 5, 6]" :key="n">
+                            <button type="button" role="radio" :aria-checked="!toallasMas && toallasRecuperadas === n ? 'true' : 'false'"
+                                    @click="elegirToallasRecuperadas(n)" :disabled="enviando"
+                                    :class="!toallasMas && toallasRecuperadas === n
+                                        ? 'border-blue-600 bg-blue-50 dark:bg-blue-900/30 text-blue-800 dark:text-blue-200'
+                                        : 'border-gray-200 dark:border-gray-600 text-gray-800 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700'"
+                                    class="min-h-[48px] rounded-xl border-2 text-lg font-semibold" x-text="n"></button>
+                        </template>
+                        <button type="button" role="radio" :aria-checked="toallasMas ? 'true' : 'false'"
+                                @click="abrirToallasMas()" :disabled="enviando"
+                                :class="toallasMas
+                                    ? 'border-blue-600 bg-blue-50 dark:bg-blue-900/30 text-blue-800 dark:text-blue-200'
+                                    : 'border-gray-200 dark:border-gray-600 text-gray-800 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700'"
+                                class="min-h-[48px] rounded-xl border-2 text-base font-semibold">Más</button>
+                    </div>
+                    <div x-show="toallasMas" x-cloak class="flex items-center justify-center gap-4 mt-3">
+                        <button type="button" @click="cambiarToallasRecuperadas(-1)" :disabled="enviando || toallasRecuperadas <= 0" aria-label="Una menos"
+                                class="min-h-[48px] min-w-[48px] rounded-xl border-2 border-gray-200 dark:border-gray-600 text-2xl font-bold text-gray-800 dark:text-gray-200 disabled:opacity-40">−</button>
+                        <span class="text-3xl font-bold text-gray-900 dark:text-gray-100 w-14 text-center" x-text="toallasRecuperadas"></span>
+                        <button type="button" @click="cambiarToallasRecuperadas(1)" :disabled="enviando || toallasRecuperadas >= 50" aria-label="Una más"
+                                class="min-h-[48px] min-w-[48px] rounded-xl border-2 border-gray-200 dark:border-gray-600 text-2xl font-bold text-gray-800 dark:text-gray-200 disabled:opacity-40">+</button>
+                    </div>
+                </div>
+            </template>
+
             <!-- Botones de acción (modo inicial) -->
             <template x-if="!esAuditada && modo === null">
                 <div class="space-y-2" data-tour="aud2.acciones">
@@ -403,6 +446,11 @@ function auditoriaDetalleApp(habitacionId) {
         puedeRechazar: false,
         puedeEditarChecklist: false,
         puedeSinInspeccion: false, // v7.11 «No se pudo inspeccionar»
+        puedeToallasRecuperadas: false, // v7.28
+
+        // v7.28: toallas recuperadas (opcional). null = sin dato. «Más» abre el contador para 7 o más.
+        toallasRecuperadas: null,
+        toallasMas: false,
 
         // Estado de interacción
         modo: null, // null | 'observacion' | 'rechazo' | 'sin_inspeccion'
@@ -542,6 +590,7 @@ function auditoriaDetalleApp(habitacionId) {
                 this.puedeRechazar = auth.tienePermiso('auditoria.rechazar');
                 this.puedeEditarChecklist = auth.tienePermiso('auditoria.editar_checklist_durante_auditoria');
                 this.puedeSinInspeccion = auth.tienePermiso('auditoria.sin_inspeccion');
+                this.puedeToallasRecuperadas = auth.tienePermiso('toallas.registrar_recuperadas');
             }
 
             try {
@@ -693,6 +742,25 @@ function auditoriaDetalleApp(habitacionId) {
             await this.enviarVeredicto(veredicto, conMotivo ? this.motivoId : null, items);
         },
 
+        // v7.28: tocar el número ya elegido lo borra (vuelve a «sin dato»).
+        elegirToallasRecuperadas(n) {
+            if (this.enviando) return;
+            this.toallasRecuperadas = (!this.toallasMas && this.toallasRecuperadas === n) ? null : n;
+            this.toallasMas = false;
+        },
+
+        abrirToallasMas() {
+            if (this.enviando) return;
+            this.toallasMas = true;
+            if (this.toallasRecuperadas === null || this.toallasRecuperadas < 7) this.toallasRecuperadas = 7;
+        },
+
+        cambiarToallasRecuperadas(delta) {
+            if (this.enviando) return;
+            var n = (this.toallasRecuperadas === null ? 7 : this.toallasRecuperadas) + delta;
+            this.toallasRecuperadas = Math.max(0, Math.min(50, n));
+        },
+
         async enviarVeredicto(veredicto, motivoId, items) {
             if (this.enviando) return;
             this.enviando = true;
@@ -700,6 +768,11 @@ function auditoriaDetalleApp(habitacionId) {
                 var payload = { veredicto: veredicto };
                 if (motivoId !== null && motivoId !== undefined) payload.motivo_id = motivoId;
                 if (items && items.length > 0) payload.items_desmarcados = items;
+                // v7.28: solo en una inspección de verdad de una pieza de huésped (no «No se pudo inspeccionar»).
+                if (this.puedeToallasRecuperadas && !this.esEspacio && this.toallasRecuperadas !== null
+                    && veredicto !== 'sin_inspeccion') {
+                    payload.toallas_recuperadas = this.toallasRecuperadas;
+                }
 
                 var json = await apiPost('/api/auditoria/' + this.habitacionId, payload);
                 if (json && json.ok) {

@@ -33,6 +33,8 @@ final class Auditoria
         /** @var list<int> */
         public readonly array $itemsDesmarcados,
         public readonly string $createdAt,
+        // v7.28: toallas que la supervisora recuperó de la pieza (null = sin dato).
+        public readonly ?int $toallasRecuperadas = null,
     ) {
     }
 
@@ -56,6 +58,7 @@ final class Auditoria
             comentario: $fila['comentario'] !== null ? (string) $fila['comentario'] : null,
             itemsDesmarcados: $items,
             createdAt: (string) $fila['created_at'],
+            toallasRecuperadas: isset($fila['toallas_recuperadas']) ? (int) $fila['toallas_recuperadas'] : null,
         );
     }
 
@@ -70,6 +73,7 @@ final class Auditoria
             'comentario' => $this->comentario,
             'items_desmarcados' => $this->itemsDesmarcados,
             'created_at' => $this->createdAt,
+            'toallas_recuperadas' => $this->toallasRecuperadas,
         ];
     }
 }

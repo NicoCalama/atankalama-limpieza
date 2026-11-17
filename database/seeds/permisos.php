@@ -13,7 +13,11 @@ return [
     ['habitaciones.agregar_nota', 'Dejar/quitar la nota de Recepción para la mucama en una habitación', 'Habitaciones', 'global'],
     // v7.28 (pedido del 16/11/2026): Recepción avisa que el huésped ya dejó la pieza; el número se pone rojo.
     ['habitaciones.marcar_desocupada', 'Marcar/quitar «Pieza desocupada» (el huésped ya dejó la pieza; el número de la tarjeta se pone rojo)', 'Habitaciones', 'global'],
-    ['habitaciones.ver_desocupada', 'Ver «Pieza desocupada»: el número de la pieza en rojo en las tarjetas que ya ve (Habitaciones e Inicio)', 'Habitaciones', 'global'],
+    // v7.28 (pedido del 16/11/2026): conteo de toallas para cruzar lo que entrega Recepción con lo que recupera Aseo.
+    // Las toallas que se dejan al aprobar la pre-entrega van con revision_entrega.registrar (sin permiso aparte).
+    ['toallas.registrar_adicionales', 'Registrar toallas adicionales entregadas para una pieza (menú ⋮ de la tarjeta)', 'Toallas', 'global'],
+    ['toallas.registrar_recuperadas', 'Anotar las toallas recuperadas de la pieza al inspeccionarla', 'Toallas', 'global'],
+    ['habitaciones.ver_desocupada','Ver «Pieza desocupada»: el número de la pieza en rojo en las tarjetas que ya ve (Habitaciones e Inicio)', 'Habitaciones', 'global'],
     // v7: antes alcanzaba con habitaciones.ver_todas, así que Recepción también podía crear y borrar edificios.
     ['habitaciones.gestionar_edificios', 'Crear, editar y borrar edificios y asignar las habitaciones a edificio y piso (Ajustes → Edificios y Mapeo)', 'Habitaciones', 'global'],
     // v7.5: la habitación «PRUEBA» de cada hotel (smoke tests sin Cloudbeds ni avisos). Solo Admin por defecto.

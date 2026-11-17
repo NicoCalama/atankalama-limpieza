@@ -480,6 +480,7 @@ CREATE TABLE #__auditorias (
     comentario          TEXT,
     items_desmarcados_json  TEXT,
     motivo_id           INT NULL,
+    toallas_recuperadas INT NULL,                             -- v7.28 (ver schema SQLite)
     created_at          VARCHAR(30) NOT NULL DEFAULT (CONCAT(REPLACE(UTC_TIMESTAMP(3), ' ', 'T'), 'Z')),
     FOREIGN KEY (ejecucion_id) REFERENCES #__ejecuciones_checklist(id) ON DELETE RESTRICT,
     FOREIGN KEY (habitacion_id) REFERENCES #__habitaciones(id) ON DELETE RESTRICT,
@@ -819,6 +820,7 @@ CREATE TABLE #__revisiones_entrega (
     ejecucion_id     INT NULL,
     auditoria_id     INT NULL,
     idempotency_key  VARCHAR(64) NULL,
+    toallas          INT NULL,                                 -- v7.28 (ver schema SQLite)
     relimpieza_asignacion_id INT NULL,
     relimpieza_pedida_por    INT NULL,
     relimpieza_pedida_at     VARCHAR(30) NULL,
@@ -838,6 +840,21 @@ CREATE TABLE #__revisiones_entrega (
     FOREIGN KEY (relimpieza_asignacion_id) REFERENCES #__asignaciones(id) ON DELETE SET NULL,
     FOREIGN KEY (relimpieza_pedida_por) REFERENCES #__usuarios(id) ON DELETE SET NULL,
     FOREIGN KEY (relimpieza_ejecucion_id) REFERENCES #__ejecuciones_checklist(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- v7.28: toallas adicionales de Recepción (ver schema SQLite).
+CREATE TABLE #__toallas_adicionales (
+    id               INT AUTO_INCREMENT PRIMARY KEY,
+    habitacion_id    INT NOT NULL,
+    cantidad         INT NOT NULL CHECK (cantidad BETWEEN 1 AND 50),
+    usuario_id       INT NULL,
+    idempotency_key  VARCHAR(64) NULL,
+    created_at       VARCHAR(30) NOT NULL DEFAULT (CONCAT(REPLACE(UTC_TIMESTAMP(3), ' ', 'T'), 'Z')),
+    UNIQUE KEY idx_toallas_adicionales_idem (idempotency_key),
+    KEY idx_toallas_adicionales_created (created_at),
+    KEY idx_toallas_adicionales_hab (habitacion_id, created_at),
+    FOREIGN KEY (habitacion_id) REFERENCES #__habitaciones(id) ON DELETE RESTRICT,
+    FOREIGN KEY (usuario_id) REFERENCES #__usuarios(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================================

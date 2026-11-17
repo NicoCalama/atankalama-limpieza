@@ -224,6 +224,11 @@ final class Kernel
             $authCheck,
             new PermissionCheck('habitaciones.marcar_desocupada'),
         ]);
+        // v7.28: toallas adicionales que entrega Recepción (menú ⋮ de la tarjeta). Ver ToallasService.
+        $router->post('/api/habitaciones/{id}/toallas-adicionales', [$habitaciones, 'toallasAdicionales'], [
+            $authCheck,
+            new PermissionCheck('toallas.registrar_adicionales'),
+        ]);
 
         // Edificios
         $edificiosCtrl = new EdificiosController();

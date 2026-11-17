@@ -31,9 +31,11 @@ $puedeMarcarNochero = $usuario->tienePermiso('habitaciones.marcar_nochero');
 $horaTarde = (new \Atankalama\Limpieza\Services\HoraTardeService())->hora();
 // v7.28: «Pieza desocupada» en el menú de la tarjeta (Recepción). El número rojo lo ve todo el que ve la tarjeta.
 $puedeMarcarDesocupada = $usuario->tienePermiso('habitaciones.marcar_desocupada');
+// v7.28: «Toallas adicionales» en el mismo menú (Recepción). Ver ToallasService.
+$puedeToallasAdicionales = $usuario->tienePermiso('toallas.registrar_adicionales');
 ?>
 
-<div x-data="habitacionesApp(<?= $puedeVerTodas ? 'true' : 'false' ?>, <?= (int) $usuario->id ?>, <?= $puedeGestionarEstado ? 'true' : 'false' ?>, <?= $puedeAgregarNota ? 'true' : 'false' ?>, <?= $puedeInspeccionar ? 'true' : 'false' ?>, <?= $puedeGestionarEdificios ? 'true' : 'false' ?>, <?= $puedeRelimpiar ? 'true' : 'false' ?>, <?= $puedeMarcarNochero ? 'true' : 'false' ?>, '<?= htmlspecialchars($horaTarde, ENT_QUOTES, 'UTF-8') ?>', <?= $puedeMarcarDesocupada ? 'true' : 'false' ?>)"
+<div x-data="habitacionesApp(<?= $puedeVerTodas ? 'true' : 'false' ?>, <?= (int) $usuario->id ?>, <?= $puedeGestionarEstado ? 'true' : 'false' ?>, <?= $puedeAgregarNota ? 'true' : 'false' ?>, <?= $puedeInspeccionar ? 'true' : 'false' ?>, <?= $puedeGestionarEdificios ? 'true' : 'false' ?>, <?= $puedeRelimpiar ? 'true' : 'false' ?>, <?= $puedeMarcarNochero ? 'true' : 'false' ?>, '<?= htmlspecialchars($horaTarde, ENT_QUOTES, 'UTF-8') ?>', <?= $puedeMarcarDesocupada ? 'true' : 'false' ?>, <?= $puedeToallasAdicionales ? 'true' : 'false' ?>)"
      x-init="cargar()"
      @inspeccion-pre-entrega-registrada.window="onInspeccionRegistrada($event.detail)"
      @relimpieza-pedida.window="onRelimpiezaPedida($event.detail)">
@@ -270,7 +272,7 @@ $puedeMarcarDesocupada = $usuario->tienePermiso('habitaciones.marcar_desocupada'
                                                 <i data-lucide="edit-3" class="w-4 h-4"></i>
                                             </button>
                                         </template>
-                                        <template x-if="puedeGestionarEstado || puedeAgregarNota || puedeMarcarDesocupada">
+                                        <template x-if="puedeGestionarEstado || puedeAgregarNota || puedeMarcarDesocupada || puedeToallasAdicionales">
                                             <button @click.stop="abrirMenuEstado(hab)"
                                                     class="p-1 text-gray-400 hover:text-blue-600 transition"
                                                     title="Más opciones">
@@ -539,6 +541,38 @@ $puedeMarcarDesocupada = $usuario->tienePermiso('habitaciones.marcar_desocupada'
                             <span x-text="modalAccionesEstado.hab.desocupada ? 'Quitar «Pieza desocupada»' : 'Pieza desocupada'"></span>
                         </button>
                     </template>
+                    <!-- v7.28 «Toallas adicionales»: las que Recepción entrega aparte de la pre-entrega. Se cruzan con
+                         las que recupera Aseo en Reportes → Operaciones → Toallas. -->
+                    <template x-if="puedeToallasAdicionales && !formToallas.abierto">
+                        <button type="button" @click="abrirFormToallas()"
+                                class="w-full min-h-[44px] text-left px-4 rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 inline-flex items-center gap-2">
+                            <i data-lucide="layers" class="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0"></i>
+                            <span>Toallas adicionales</span>
+                        </button>
+                    </template>
+                    <template x-if="formToallas.abierto">
+                        <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3 space-y-3">
+                            <p class="text-sm font-medium text-gray-800 dark:text-gray-200">¿Cuántas toallas adicionales entregaste?</p>
+                            <div class="flex items-center justify-center gap-4">
+                                <button type="button" @click="cambiarCantidadToallas(-1)" :disabled="formToallas.enviando || formToallas.cantidad <= 1" aria-label="Una menos"
+                                        class="min-h-[48px] min-w-[48px] rounded-xl border-2 border-gray-200 dark:border-gray-600 text-2xl font-bold text-gray-800 dark:text-gray-200 disabled:opacity-40">−</button>
+                                <span class="text-3xl font-bold text-gray-900 dark:text-gray-100 w-14 text-center" x-text="formToallas.cantidad"></span>
+                                <button type="button" @click="cambiarCantidadToallas(1)" :disabled="formToallas.enviando || formToallas.cantidad >= 50" aria-label="Una más"
+                                        class="min-h-[48px] min-w-[48px] rounded-xl border-2 border-gray-200 dark:border-gray-600 text-2xl font-bold text-gray-800 dark:text-gray-200 disabled:opacity-40">+</button>
+                            </div>
+                            <p x-show="formToallas.error" class="text-sm text-red-600 dark:text-red-400" x-text="formToallas.error"></p>
+                            <div class="flex gap-2">
+                                <button type="button" @click="formToallas.abierto = false" :disabled="formToallas.enviando"
+                                        class="flex-1 min-h-[44px] px-3 text-sm font-medium rounded-lg bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-900 dark:text-gray-100 transition disabled:opacity-50">
+                                    Cancelar
+                                </button>
+                                <button type="button" @click="registrarToallasAdicionales()" :disabled="formToallas.enviando"
+                                        class="flex-1 min-h-[44px] px-3 text-sm font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition disabled:opacity-50">
+                                    <span x-text="formToallas.enviando ? 'Guardando...' : 'Registrar'"></span>
+                                </button>
+                            </div>
+                        </div>
+                    </template>
                     <template x-if="puedeMarcarLimpia(modalAccionesEstado.hab)">
                         <button type="button" @click="marcarLimpia(modalAccionesEstado.hab)" :disabled="accionEstadoEnCurso"
                                 class="w-full min-h-[44px] text-left px-4 rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-50">
@@ -610,14 +644,25 @@ $puedeMarcarDesocupada = $usuario->tienePermiso('habitaciones.marcar_desocupada'
             </div>
         </div>
     </template>
+
+    <!-- v7.28: confirmación corta (toallas adicionales). -->
+    <div x-show="aviso" x-cloak x-transition
+         class="fixed bottom-20 left-1/2 -translate-x-1/2 bg-emerald-600 text-white px-4 py-2 rounded-lg shadow-lg text-sm z-[55] max-w-[90vw] text-center"
+         x-text="aviso"></div>
 </div>
 
 <script>
-function habitacionesApp(puedeVerTodas, usuarioId, puedeGestionarEstado, puedeAgregarNota, puedeInspeccionar, puedeGestionarEdificios, puedeRelimpiar, puedeMarcarNochero, horaTarde, puedeMarcarDesocupada) {
+function habitacionesApp(puedeVerTodas, usuarioId, puedeGestionarEstado, puedeAgregarNota, puedeInspeccionar, puedeGestionarEdificios, puedeRelimpiar, puedeMarcarNochero, horaTarde, puedeMarcarDesocupada, puedeToallasAdicionales) {
     return {
         // v7.28: «Pieza desocupada» (Recepción). Ver HabitacionService::marcarDesocupada().
         puedeMarcarDesocupada: !!puedeMarcarDesocupada,
         desocupadaEnCurso: false,
+        // v7.28: «Toallas adicionales» (Recepción), dentro del mismo menú. La clave evita duplicar si la señal falla
+        // y se vuelve a tocar «Registrar» con la misma cantidad.
+        puedeToallasAdicionales: !!puedeToallasAdicionales,
+        formToallas: { abierto: false, cantidad: 1, enviando: false, error: '', clave: null, claveCantidad: null },
+        aviso: '',
+        avisoTimer: null,
         puedeVerTodas: puedeVerTodas,
         // v7.23: la chapa la cambia quien puede marcar nocheros; la hora de la tarde viene de Ajustes.
         puedeMarcarNochero: !!puedeMarcarNochero,
@@ -1075,6 +1120,61 @@ function habitacionesApp(puedeVerTodas, usuarioId, puedeGestionarEstado, puedeAg
             this.modalAccionesEstado.hab = null;
             this.formMensaje.abierto = false;
             this.formMensaje.elegidas = [];
+            this.formToallas.abierto = false;
+        },
+
+        // v7.28 «Toallas adicionales».
+        abrirFormToallas() {
+            this.formToallas.abierto = true;
+            this.formToallas.cantidad = 1;
+            this.formToallas.error = '';
+            this.formToallas.clave = null;
+            this.formToallas.claveCantidad = null;
+            this.formMensaje.abierto = false;
+        },
+
+        // Aviso corto de confirmación abajo de la pantalla (mismo estilo que el de la inspección pre-entrega).
+        mostrarAviso(mensaje) {
+            var self = this;
+            this.aviso = mensaje;
+            clearTimeout(this.avisoTimer);
+            this.avisoTimer = setTimeout(function () { self.aviso = ''; }, 2500);
+        },
+
+        cambiarCantidadToallas(delta) {
+            this.formToallas.cantidad = Math.max(1, Math.min(50, this.formToallas.cantidad + delta));
+        },
+
+        async registrarToallasAdicionales() {
+            var hab = this.modalAccionesEstado.hab;
+            var f = this.formToallas;
+            if (!hab || f.enviando) return;
+            // Misma cantidad = misma clave (un reintento no duplica); otra cantidad = registro nuevo.
+            if (f.clave === null || f.claveCantidad !== f.cantidad) {
+                f.clave = (window.crypto && typeof window.crypto.randomUUID === 'function')
+                    ? window.crypto.randomUUID()
+                    : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+                f.claveCantidad = f.cantidad;
+            }
+            f.enviando = true;
+            f.error = '';
+            try {
+                var r = await apiPost('/api/habitaciones/' + hab.id + '/toallas-adicionales', {
+                    cantidad: f.cantidad,
+                    idempotency_key: f.clave
+                });
+                if (r && r.ok) {
+                    var n = r.data.registro.cantidad;
+                    this.cerrarMenuEstado();
+                    this.mostrarAviso('Habitación ' + hab.numero + ': ' + n + (n === 1 ? ' toalla adicional' : ' toallas adicionales') + ' ✓');
+                } else {
+                    f.error = (r && r.error && r.error.mensaje) || 'No pudimos guardar las toallas, intenta de nuevo en un momento.';
+                }
+            } catch (e) {
+                f.error = 'No pudimos confirmar si se guardó. Revisa la señal y vuelve a tocar Registrar: si ya había llegado, no se duplica.';
+            } finally {
+                f.enviando = false;
+            }
         },
 
         abrirFormMensaje() {

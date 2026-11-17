@@ -38,6 +38,7 @@ return [
             'habitaciones.agregar_nota',
             'habitaciones.gestionar_edificios',
             'habitaciones.ver_desocupada', // v7.28
+            'toallas.registrar_recuperadas', // v7.28: toallas recuperadas al inspeccionar
             'asignaciones.asignar_manual',
             'asignaciones.auto_asignar',
             'asignaciones.reordenar_cola_trabajador',
@@ -93,6 +94,7 @@ return [
             // v7.28: «Pieza desocupada» desde el menú de la tarjeta (pedido del 16/11/2026).
             'habitaciones.marcar_desocupada',
             'habitaciones.ver_desocupada',
+            'toallas.registrar_adicionales', // v7.28: «Toallas adicionales» desde el menú de la tarjeta
             'auditoria.ver_bandeja',
             'auditoria.aprobar',
             'auditoria.aprobar_con_observacion',

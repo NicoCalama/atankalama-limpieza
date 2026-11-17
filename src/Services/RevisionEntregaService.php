@@ -35,6 +35,8 @@ final class RevisionEntregaService
 
     // DEFAULT APLICADO (plan v7 aprobado por el usuario): topes de texto y del historial de Reportes.
     public const MAX_COMENTARIO = 300;
+    /** v7.28: tope de toallas por registro (pre-entrega, adicionales y recuperadas). */
+    public const MAX_TOALLAS = 50;
     public const MAX_HISTORIAL = 500;
     private const MAX_IDEMPOTENCY_KEY = 64;
 
@@ -160,14 +162,18 @@ final class RevisionEntregaService
      * envío viejo, o ya hay una revisión más nueva), devuelve null y el envío cuenta como revisión nueva.
      * Así una clave vieja nunca se «traga» un SÍ o un NO posterior.
      *
+     * v7.28: en un SÍ, también el mismo número de toallas. Con otro número no es un reintento: es una corrección y
+     * se guarda como revisión nueva (en el reporte vale el último SÍ del día).
+     *
      * @return array<string, mixed>|null
      */
-    public function reintentoVigente(string $idempotencyKey, int $habitacionId, string $resultado): ?array
+    public function reintentoVigente(string $idempotencyKey, int $habitacionId, string $resultado, ?int $toallas = null): ?array
     {
         $existente = $this->buscarPorClave($idempotencyKey);
         if ($existente === null
             || $existente['habitacion_id'] !== $habitacionId
-            || $existente['resultado'] !== $resultado) {
+            || $existente['resultado'] !== $resultado
+            || ($resultado === self::RESULTADO_SI && $existente['toallas'] !== $toallas)) {
             return null;
         }
         $masNueva = Database::fetchOne(
@@ -181,6 +187,9 @@ final class RevisionEntregaService
      * Registra un SÍ o un NO. Idempotente por clave: un reintento con la misma clave devuelve la
      * revisión que ya quedó, sin duplicar fila, audit ni aviso (ver reintentoVigente()).
      *
+     * $toallas (v7.28): las toallas que Recepción dejó en la pieza, de 0 a 50, solo en el SÍ (en el NO se ignoran).
+     * Las exige el controlador; acá son opcionales para las llamadas internas y los tests de antes.
+     *
      * @return array{revision: array<string, mixed>, repetida: bool}
      */
     public function registrar(
@@ -191,10 +200,20 @@ final class RevisionEntregaService
         ?string $fotoRuta,
         int $usuarioId,
         ?string $idempotencyKey = null,
+        ?int $toallas = null,
     ): array {
+        if ($resultado !== self::RESULTADO_SI) {
+            $toallas = null;
+        } elseif ($toallas !== null && ($toallas < 0 || $toallas > self::MAX_TOALLAS)) {
+            throw new RevisionEntregaException(
+                'TOALLAS_INVALIDAS',
+                'La cantidad de toallas va de 0 a ' . self::MAX_TOALLAS . '.',
+                400
+            );
+        }
         $key = $idempotencyKey === null ? null : $this->normalizarClave($idempotencyKey);
         if ($key !== null) {
-            $reintento = $this->reintentoVigente($key, $habitacionId, $resultado);
+            $reintento = $this->reintentoVigente($key, $habitacionId, $resultado, $toallas);
             if ($reintento !== null) {
                 return ['revision' => $reintento, 'repetida' => true];
             }
@@ -294,7 +313,7 @@ final class RevisionEntregaService
         try {
             $id = Database::transaction(function () use (
                 $habitacionId, $usuarioId, $resultado, $motivoId, $comentario, $fotoRuta,
-                $estadoAntes, $ejecucionId, $auditoriaId, $key, &$pasaASucia
+                $estadoAntes, $ejecucionId, $auditoriaId, $key, $toallas, &$pasaASucia
             ): int {
                 if ($pasaASucia) {
                     $pasaASucia = $this->pasarASucia($habitacionId, $usuarioId);
@@ -302,11 +321,11 @@ final class RevisionEntregaService
                 Database::execute(
                     'INSERT INTO #__revisiones_entrega
                         (habitacion_id, usuario_id, resultado, motivo_id, comentario, foto_ruta, paso_a_sucia,
-                         estado_pieza, ejecucion_id, auditoria_id, idempotency_key)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                         estado_pieza, ejecucion_id, auditoria_id, idempotency_key, toallas)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                     [
                         $habitacionId, $usuarioId, $resultado, $motivoId, $comentario, $fotoRuta, $pasaASucia ? 1 : 0,
-                        $estadoAntes, $ejecucionId, $auditoriaId, $key,
+                        $estadoAntes, $ejecucionId, $auditoriaId, $key, $toallas,
                     ]
                 );
                 return Database::lastInsertId();
@@ -320,7 +339,7 @@ final class RevisionEntregaService
                 && (stripos($mensaje, 'idempotency_key') !== false
                     || stripos($mensaje, 'UNIQUE') !== false
                     || stripos($mensaje, 'Duplicate') !== false)) {
-                $existente = $this->reintentoVigente($key, $habitacionId, $resultado);
+                $existente = $this->reintentoVigente($key, $habitacionId, $resultado, $toallas);
                 if ($existente !== null) {
                     return ['revision' => $existente, 'repetida' => true];
                 }
@@ -346,6 +365,7 @@ final class RevisionEntregaService
             'foto' => $fotoRuta !== null,
             'estado_pieza' => $estadoAntes,
             'paso_a_sucia' => $pasaASucia,
+            'toallas' => $toallas,
         ]);
 
         // v7.5: un NO a la habitación de prueba no avisa a las supervisoras.
@@ -556,6 +576,8 @@ final class RevisionEntregaService
             'foto_url' => $foto !== null ? Url::a('/uploads/' . $foto) : null,
             // MariaDB devuelve TINYINT como string: "0" es truthy en JS.
             'paso_a_sucia' => ((int) $f['paso_a_sucia']) === 1,
+            // v7.28: toallas que dejó Recepción (solo en el SÍ; null en el NO y en los SÍ de antes).
+            'toallas' => isset($f['toallas']) ? (int) $f['toallas'] : null,
             'estado_pieza' => (string) $f['estado_pieza'],
             'usuario_id' => (int) $f['usuario_id'],
             'usuario_nombre' => (string) $f['usuario_nombre'],

@@ -538,6 +538,10 @@ CREATE TABLE auditorias (
     comentario          TEXT,                             -- desde v7.3 lo arma el sistema: nombre del motivo (rechazo, sin inspección) o «Observado: …» (observación)
     items_desmarcados_json  TEXT,                         -- JSON array de item_ids (para observación)
     motivo_id           INTEGER,                          -- v7.3: opción de la lista 'rechazo' (rechazados); v7.11: de 'sin_inspeccion'
+    -- v7.28: toallas que la supervisora recuperó de la pieza al inspeccionarla (0 a 50). Opcional: NULL = sin dato.
+    -- Solo en aprobado, aprobado con observación y rechazado de piezas de huésped (no en áreas, sin inspección ni
+    -- el cierre automático). Se cruza con las que dejó Recepción en Reportes → Operaciones → Toallas.
+    toallas_recuperadas INTEGER,
     created_at          TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     FOREIGN KEY (ejecucion_id) REFERENCES ejecuciones_checklist(id) ON DELETE RESTRICT,
     FOREIGN KEY (habitacion_id) REFERENCES habitaciones(id) ON DELETE RESTRICT,
@@ -895,6 +899,7 @@ CREATE TABLE revisiones_entrega (
     ejecucion_id     INTEGER,                                  -- última limpieza de la pieza a ese momento
     auditoria_id     INTEGER,                                  -- inspección de esa limpieza (quién la aprobó), si hubo
     idempotency_key  TEXT,                                     -- UUID del cliente: un reintento por red no duplica fila ni aviso
+    toallas          INTEGER,                                  -- v7.28: toallas que Recepción dejó en la pieza (0 a 50). Obligatorio en el SÍ (lo exige el controlador), NULL en el NO y en los SÍ de antes
     -- Re-limpieza por este NO (botón «Re-limpiar» de la supervisora o el interruptor prendido). La limpieza
     -- que la rehace queda fuera de los KPIs de aseo y de inspección (decisión de Nicolás, 05/10/2026).
     relimpieza_asignacion_id INTEGER,                          -- asignación que creó «Re-limpiar» (NULL con el interruptor solo)
@@ -917,6 +922,22 @@ CREATE INDEX idx_revisiones_entrega_auditoria ON revisiones_entrega(auditoria_id
 CREATE INDEX idx_revisiones_entrega_relimpieza ON revisiones_entrega(relimpieza_ejecucion_id);
 CREATE INDEX idx_revisiones_entrega_relimp_asig ON revisiones_entrega(relimpieza_asignacion_id);
 CREATE UNIQUE INDEX idx_revisiones_entrega_idem ON revisiones_entrega(idempotency_key);
+
+-- v7.28: toallas adicionales que Recepción entrega para una pieza (menú ⋮ de la tarjeta, «Toallas adicionales»).
+-- Se suman a las de la pre-entrega en Reportes → Operaciones → Toallas. Ver ToallasService.
+CREATE TABLE toallas_adicionales (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    habitacion_id    INTEGER NOT NULL,
+    cantidad         INTEGER NOT NULL CHECK (cantidad BETWEEN 1 AND 50),
+    usuario_id       INTEGER,                                  -- recepcionista que las entregó
+    idempotency_key  TEXT,                                     -- UUID del cliente: un reintento por red no duplica la fila
+    created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    FOREIGN KEY (habitacion_id) REFERENCES habitaciones(id) ON DELETE RESTRICT,
+    FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE SET NULL
+);
+CREATE INDEX idx_toallas_adicionales_created ON toallas_adicionales(created_at);
+CREATE INDEX idx_toallas_adicionales_hab ON toallas_adicionales(habitacion_id, created_at);
+CREATE UNIQUE INDEX idx_toallas_adicionales_idem ON toallas_adicionales(idempotency_key);
 
 -- ============================================================================
 -- FIN DEL SCHEMA

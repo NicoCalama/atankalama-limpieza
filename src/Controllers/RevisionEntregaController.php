@@ -83,8 +83,18 @@ final class RevisionEntregaController
         $key = $request->inputString('idempotency_key');
         $svc = $this->servicio();
 
+        // v7.28: el SÍ lleva las toallas que Recepción dejó en la pieza (0 también vale). Se exige acá y no en el
+        // servicio, igual que el motivo del rechazo en AuditoriaController: las llamadas internas no lo traen.
+        $toallas = null;
+        if ($resultado === RevisionEntregaService::RESULTADO_SI) {
+            $toallas = $request->inputInt('toallas');
+            if ($toallas === null) {
+                return Response::error('TOALLAS_REQUERIDAS', 'Indica cuántas toallas dejaste en la pieza. Si no ves la pregunta, recarga la página.', 400);
+            }
+        }
+
         // Reintento de algo que ya llegó: se devuelve sin procesar la foto (no deja un .webp huérfano).
-        if ($key !== '' && ($existente = $svc->reintentoVigente($key, $habitacionId, $resultado)) !== null) {
+        if ($key !== '' && ($existente = $svc->reintentoVigente($key, $habitacionId, $resultado, $toallas)) !== null) {
             return Response::ok(['revision' => $existente, 'repetida' => true, 'foto_fallida' => null]);
         }
 
@@ -101,6 +111,7 @@ final class RevisionEntregaController
                 $fotoRuta,
                 $request->usuario->id,
                 $key !== '' ? $key : null,
+                $toallas,
             );
         } catch (RevisionEntregaException $e) {
             $this->borrarFoto($fotoRuta);
