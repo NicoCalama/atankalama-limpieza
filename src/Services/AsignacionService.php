@@ -1355,9 +1355,12 @@ final class AsignacionService
     /**
      * Cola del trabajador para una fecha, ordenada por orden_cola.
      *
+     * $verDesocupada (v7.28): trae «Pieza desocupada» (desocupada / desocupada_hora) solo si quien pide la cola tiene
+     * habitaciones.ver_desocupada; si no, las filas salen sin esos datos.
+     *
      * @return list<array<string, mixed>>
      */
-    public function colaDelTrabajador(int $usuarioId, string $fecha): array
+    public function colaDelTrabajador(int $usuarioId, string $fecha, bool $verDesocupada = false): array
     {
         if ($fecha === date('Y-m-d')) {
             $this->reconciliarPreasignaciones($fecha);
@@ -1371,7 +1374,7 @@ final class AsignacionService
             "SELECT a.*, h.numero, h.edificio, h.piso, h.estado, h.es_prueba, h.cb_frontdesk_status, h.cb_arrival_date,
                     h.cb_departure_date, h.cb_huespedes, h.cb_huespedes_llegan, h.limpieza_completa_pendiente,
                     h.es_nochero, h.nochero_modo, h.nochero_hasta, h.es_espacio_comun, h.cb_ocupada, h.nochero_ultima_reversion,
-                    h.cloudbeds_room_name,
+                    h.cloudbeds_room_name, h.desocupada_at,
                     ho.codigo AS hotel_codigo, ho.sabanas_cada_n_dias, th.nombre AS tipo_nombre,
                     (h.estado = 'en_progreso' AND EXISTS (SELECT 1 FROM #__ejecuciones_checklist ec
                              WHERE ec.asignacion_id = a.id AND ec.usuario_id = a.usuario_id
@@ -1384,7 +1387,7 @@ final class AsignacionService
               ORDER BY a.orden_cola, a.id",
             [$usuarioId, $fecha]
         );
-        return array_map(function (array $f) use ($fecha): array {
+        return array_map(function (array $f) use ($fecha, $verDesocupada): array {
             $f['es_prueba'] = ((int) ($f['es_prueba'] ?? 0)) === 1;
             // v7.23: la chapa de ese día (Día, Noche o Día/Noche), para la tarjeta de la cola. Las áreas comunes
             // no llevan.
@@ -1398,6 +1401,8 @@ final class AsignacionService
             }
             $f['es_nochero'] = ((int) ($f['es_nochero'] ?? 0)) === 1;
             unset($f['nochero_ultima_reversion']);
+            // v7.28: «Pieza desocupada» (número rojo), también en la tarjeta de quien limpia, si tiene el permiso.
+            $f = HabitacionService::anotarDesocupada($f, $verDesocupada);
             return $this->sabanas->anotarFila($f);
         }, $filas);
     }
@@ -1412,9 +1417,9 @@ final class AsignacionService
      *
      * @return array<string, mixed>|null Fila de la cola (forma de colaDelTrabajador).
      */
-    public function habitacionActualDeCola(int $usuarioId, string $fecha): ?array
+    public function habitacionActualDeCola(int $usuarioId, string $fecha, bool $verDesocupada = false): ?array
     {
-        return self::elegirHabitacionActual($this->colaDelTrabajador($usuarioId, $fecha));
+        return self::elegirHabitacionActual($this->colaDelTrabajador($usuarioId, $fecha, $verDesocupada));
     }
 
     /**

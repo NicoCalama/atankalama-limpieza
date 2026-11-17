@@ -8,6 +8,7 @@ use Atankalama\Limpieza\Core\Request;
 use Atankalama\Limpieza\Core\Response;
 use Atankalama\Limpieza\Services\AsignacionService;
 use Atankalama\Limpieza\Services\AuditoriaService;
+use Atankalama\Limpieza\Services\HabitacionService;
 use Atankalama\Limpieza\Services\HabitacionesPrueba;
 use Atankalama\Limpieza\Services\HomeService;
 use Atankalama\Limpieza\Services\HoraTardeService;
@@ -32,7 +33,8 @@ final class HomeController
         }
 
         $hoy = date('Y-m-d');
-        $cola = $this->home->colaTrabajador($usuario->id, $hoy);
+        // v7.28: el número rojo de «Pieza desocupada» solo viaja con habitaciones.ver_desocupada.
+        $cola = $this->home->colaTrabajador($usuario->id, $hoy, $usuario->tienePermiso(HabitacionService::PERMISO_VER_DESOCUPADA));
 
         // Clasificar habitaciones por estado.
         //
@@ -463,6 +465,9 @@ final class HomeController
             // v7.28: el nombre de la pieza en Cloudbeds; su última palabra es el código de camas (círculo rosado),
             // que antes solo veían Supervisora y Recepción.
             'cloudbeds_room_name' => $item['cloudbeds_room_name'] ?? null,
+            // v7.28: Recepción avisó que el huésped ya dejó la pieza (número en rojo). Ver HabitacionService::anotarDesocupada().
+            'desocupada' => (bool) ($item['desocupada'] ?? false),
+            'desocupada_hora' => $item['desocupada_hora'] ?? null,
             'estado' => $estadoDisplay,
             'hotel_codigo' => $item['hotel_codigo'],
             'franja' => $item['franja'] ?? null,  // ventana de la limpieza (día/noche), si aplica

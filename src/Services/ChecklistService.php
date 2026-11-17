@@ -1259,6 +1259,8 @@ final class ChecklistService
         if ($habitacion !== null && $habitacion->notaRecepcion !== null) {
             $this->habitaciones->quitarNota($ejec->habitacionId);
         }
+        // v7.28: el aviso «Pieza desocupada» era para que se limpiara; ya se limpió.
+        HabitacionService::apagarDesocupada($ejec->habitacionId);
 
         Logger::audit($usuarioId, 'checklist.completar', 'ejecucion_checklist', $ejecucionId, [
             'habitacion_id' => $ejec->habitacionId, 'es_espacio_comun' => $esEspacio,
@@ -1394,6 +1396,8 @@ final class ChecklistService
             if ($habitacion->notaRecepcion !== null) {
                 $this->habitaciones->quitarNota($habitacionId);
             }
+            // v7.28: igual que al terminar la limpieza, se apaga «Pieza desocupada».
+            HabitacionService::apagarDesocupada($habitacionId);
         });
 
         Logger::audit($actorId, 'habitacion.marcar_limpia_manual', 'habitacion', $habitacionId, [

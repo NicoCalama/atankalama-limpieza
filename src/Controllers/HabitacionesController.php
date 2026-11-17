@@ -46,6 +46,7 @@ final class HabitacionesController
                 is_string($hotel) ? $hotel : 'ambos',
                 is_string($estado) ? $estado : null,
                 $request->usuario?->tienePermiso(HabitacionesPrueba::PERMISO_VER) ?? false,
+                $request->usuario?->tienePermiso(HabitacionService::PERMISO_VER_DESOCUPADA) ?? false,
             );
         } catch (HabitacionException $e) {
             return Response::error($e->codigo, $e->getMessage(), $e->httpStatus);
@@ -563,6 +564,41 @@ final class HabitacionesController
         }
 
         return Response::ok(['habitacion' => $habitacion->toArray()]);
+    }
+
+    /**
+     * POST /api/habitaciones/{id}/desocupada
+     * v7.28 «Pieza desocupada»: Recepción avisa que el huésped ya dejó la pieza (el número de la tarjeta se pone
+     * rojo). Gateado por habitaciones.marcar_desocupada. Responde {desocupada, desocupada_hora}.
+     */
+    public function marcarDesocupada(Request $request): Response
+    {
+        return $this->cambiarDesocupada($request, true);
+    }
+
+    /**
+     * DELETE /api/habitaciones/{id}/desocupada
+     * Quita la marca «Pieza desocupada». Mismo permiso que ponerla.
+     */
+    public function quitarDesocupada(Request $request): Response
+    {
+        return $this->cambiarDesocupada($request, false);
+    }
+
+    private function cambiarDesocupada(Request $request, bool $marcar): Response
+    {
+        $id = $request->rutaInt('id');
+        if ($id === null || $request->usuario === null) {
+            return Response::error('ID_INVALIDO', 'ID de habitación inválido.', 400);
+        }
+        try {
+            $datos = $marcar
+                ? $this->habitaciones->marcarDesocupada($id, $request->usuario->id)
+                : $this->habitaciones->quitarDesocupada($id, $request->usuario->id);
+        } catch (HabitacionException $e) {
+            return Response::error($e->codigo, $e->getMessage(), $e->httpStatus);
+        }
+        return Response::ok($datos);
     }
 
     /**

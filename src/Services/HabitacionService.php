@@ -60,7 +60,7 @@ final class HabitacionService
      * @param string|null                $estado  estado específico
      * @return array<int, array<string, mixed>>   filas con hotel_codigo y tipo_nombre incluidos
      */
-    public function listar(?string $hotel = 'ambos', ?string $estado = null, bool $incluirPrueba = false): array
+    public function listar(?string $hotel = 'ambos', ?string $estado = null, bool $incluirPrueba = false, bool $verDesocupada = false): array
     {
         // es_espacio_comun = 0: el listado de habitaciones es solo piezas de huésped; las áreas
         // comunes tienen su propia pantalla (EspacioService). Ver docs/areas-comunes.md
@@ -101,7 +101,7 @@ final class HabitacionService
               ORDER BY ho.codigo, h.numero';
 
         $filas = Database::fetchAll($sql, $params);
-        return array_map(function (array $f) {
+        return array_map(function (array $f) use ($verDesocupada) {
             // Cast explícito: a diferencia de Edificio::desdeFila() (que sí castea su id),
             // esta fila viaja cruda desde PDO. edificios.php compara edificio_id/piso con
             // === contra el id tipado de /api/edificios — sin este cast, un driver que
@@ -117,6 +117,8 @@ final class HabitacionService
             $f['es_prueba'] = ((int) ($f['es_prueba'] ?? 0)) === 1;
             // v7.23: la chapa vigente hoy, ya resuelta («dia», «noche» o «dia_noche»).
             $f['chapa'] = self::chapaDeFila($f, date('Y-m-d'));
+            // v7.28: «Pieza desocupada» vigente hoy (número rojo en la tarjeta), solo para quien tiene permiso de verla.
+            $f = self::anotarDesocupada($f, $verDesocupada);
             return $this->sabanas->anotarFila($f);
         }, $filas);
     }
@@ -414,6 +416,108 @@ final class HabitacionService
         Logger::audit($actorId, 'habitacion.quitar_nota', 'habitacion', $id, [], 'ui');
 
         return $this->obtener($id);
+    }
+
+    /** v7.28: quién ve «Pieza desocupada» (el número rojo). Marcarla es habitaciones.marcar_desocupada (Kernel). */
+    public const PERMISO_VER_DESOCUPADA = 'habitaciones.ver_desocupada';
+
+    /**
+     * v7.28 «Pieza desocupada» (pedido del 16/11/2026): Recepción avisa que el huésped ya dejó la pieza y el número
+     * de la tarjeta se pone rojo. Solo anota la marca: no cambia el estado de la pieza, no reinicia la pre-entrega,
+     * no avisa a Cloudbeds ni manda notificaciones. Vale el día en que se marcó (ver anotarDesocupada()) y se borra
+     * al terminar la limpieza o con «Marcar limpia» (ChecklistService). Marcarla de nuevo actualiza la hora.
+     *
+     * @return array{desocupada: bool, desocupada_hora: ?string}
+     */
+    public function marcarDesocupada(int $id, int $actorId): array
+    {
+        $this->exigirPiezaDeHuesped($id);
+        Database::execute(
+            "UPDATE #__habitaciones
+                SET desocupada_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), desocupada_por = ?,
+                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+              WHERE id = ?",
+            [$actorId, $id]
+        );
+        Logger::audit($actorId, 'habitacion.marcar_desocupada', 'habitacion', $id, [], 'ui');
+        return $this->estadoDesocupada($id);
+    }
+
+    /**
+     * Quita la marca «Pieza desocupada» a mano (se puso por error).
+     *
+     * @return array{desocupada: bool, desocupada_hora: ?string}
+     */
+    public function quitarDesocupada(int $id, int $actorId): array
+    {
+        $this->exigirPiezaDeHuesped($id);
+        Database::execute(
+            "UPDATE #__habitaciones
+                SET desocupada_at = NULL, desocupada_por = NULL,
+                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+              WHERE id = ?",
+            [$id]
+        );
+        Logger::audit($actorId, 'habitacion.quitar_desocupada', 'habitacion', $id, [], 'ui');
+        return $this->estadoDesocupada($id);
+    }
+
+    /**
+     * Borra la marca porque la pieza ya se limpió (terminar la limpieza o «Marcar limpia»). Sin audit_log propio: lo
+     * que quedó registrado es la limpieza.
+     */
+    public static function apagarDesocupada(int $id): void
+    {
+        Database::execute(
+            'UPDATE #__habitaciones SET desocupada_at = NULL, desocupada_por = NULL WHERE id = ? AND desocupada_at IS NOT NULL',
+            [$id]
+        );
+    }
+
+    /**
+     * Agrega a una fila con `desocupada_at` (cruda de la BD) los datos que usa la tarjeta: `desocupada` (la marca es
+     * de hoy, día de Santiago) y `desocupada_hora` ('H:i' local). Una marca de un día anterior que nadie limpió ya no
+     * cuenta: se apaga sola al leer, sin cron.
+     *
+     * Sin el permiso habitaciones.ver_desocupada ($puedeVer = false) la fila sale sin ninguno de estos datos: la
+     * marca no viaja al navegador de quien no la puede ver.
+     *
+     * @param array<string, mixed> $fila
+     * @return array<string, mixed>
+     */
+    public static function anotarDesocupada(array $fila, bool $puedeVer = true): array
+    {
+        if (!$puedeVer) {
+            unset($fila['desocupada_at'], $fila['desocupada_por']);
+            return $fila;
+        }
+        $at = isset($fila['desocupada_at']) && $fila['desocupada_at'] !== '' ? (string) $fila['desocupada_at'] : null;
+        $vigente = $at !== null && Fechas::fechaLocalDeUtc($at) === date('Y-m-d');
+        $fila['desocupada'] = $vigente;
+        $fila['desocupada_hora'] = $vigente ? Fechas::horaMinutoLocalDeUtc($at) : null;
+        unset($fila['desocupada_at'], $fila['desocupada_por']);
+        return $fila;
+    }
+
+    /** @return array{desocupada: bool, desocupada_hora: ?string} */
+    private function estadoDesocupada(int $id): array
+    {
+        $fila = self::anotarDesocupada(
+            Database::fetchOne('SELECT desocupada_at FROM #__habitaciones WHERE id = ?', [$id]) ?? []
+        );
+        return ['desocupada' => (bool) $fila['desocupada'], 'desocupada_hora' => $fila['desocupada_hora']];
+    }
+
+    /** La marca «Pieza desocupada» es de piezas de huésped: un área común no tiene huésped que se vaya. */
+    private function exigirPiezaDeHuesped(int $id): void
+    {
+        $habitacion = $this->obtener($id);
+        if ($habitacion === null || !$habitacion->activa) {
+            throw new HabitacionException('HABITACION_NO_ENCONTRADA', 'Habitación no encontrada.', 404);
+        }
+        if ($habitacion->esEspacioComun) {
+            throw new HabitacionException('ES_AREA_COMUN', 'Un área común no tiene huésped: no se puede marcar como desocupada.', 400);
+        }
     }
 
     /**
@@ -872,7 +976,8 @@ final class HabitacionService
                FROM #__audit_log al
           LEFT JOIN #__usuarios u ON u.id = al.usuario_id
               WHERE al.entidad = 'habitacion' AND al.entidad_id = ?
-                AND al.accion IN ('habitacion.cambiar_estado', 'habitacion.agregar_nota')
+                AND al.accion IN ('habitacion.cambiar_estado', 'habitacion.agregar_nota',
+                                  'habitacion.marcar_desocupada', 'habitacion.quitar_desocupada')
               ORDER BY al.id DESC
               LIMIT {$limite}",
             [$id]
@@ -894,7 +999,16 @@ final class HabitacionService
                     $detalles = $decoded;
                 }
             }
-            $esNota = $fila['accion'] === 'habitacion.agregar_nota';
+            // v7.28: «Pieza desocupada» sale como un aviso de Recepción más (mismo renglón que el mensaje a la mucama).
+            $avisoDesocupada = match ($fila['accion']) {
+                'habitacion.marcar_desocupada' => 'Avisó «Pieza desocupada»',
+                'habitacion.quitar_desocupada' => 'Quitó «Pieza desocupada»',
+                default => null,
+            };
+            if ($avisoDesocupada !== null) {
+                $detalles = ['nota' => $avisoDesocupada];
+            }
+            $esNota = $fila['accion'] === 'habitacion.agregar_nota' || $avisoDesocupada !== null;
             $movimientos[] = [
                 'id' => (int) $fila['id'],
                 'tipo' => $esNota ? 'nota' : 'estado',

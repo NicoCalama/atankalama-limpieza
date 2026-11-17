@@ -239,6 +239,11 @@ CREATE TABLE habitaciones (
     nota_recepcion          TEXT,
     nota_recepcion_autor_id INTEGER,
     nota_recepcion_at       TEXT,
+    -- v7.28: «Pieza desocupada». Recepción avisa desde el menú de la tarjeta que el huésped ya dejó la pieza y el
+    -- número se pone rojo. Vale solo el día en que se marcó (se calcula al leer, sin cron) y se borra al terminar la
+    -- limpieza o con «Marcar limpia». No cambia el estado ni se avisa a Cloudbeds. Ver HabitacionService::marcarDesocupada().
+    desocupada_at           TEXT,                             -- cuándo se marcó (ISO UTC); NULL = sin marca
+    desocupada_por          INTEGER,                          -- quién la marcó (sin FK: columna agregada después)
     -- Posición manual de la bandeja de auditoría (drag&drop de la supervisora); NULL = sin orden manual.
     auditoria_orden         INTEGER,
     created_at              TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),

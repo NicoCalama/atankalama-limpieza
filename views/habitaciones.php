@@ -29,9 +29,11 @@ $puedeRelimpiar = $usuario->tienePermiso('asignaciones.asignar_manual');
 // a todo el que veía todas las piezas). La hora de la tarde sale de Ajustes (HoraTardeService).
 $puedeMarcarNochero = $usuario->tienePermiso('habitaciones.marcar_nochero');
 $horaTarde = (new \Atankalama\Limpieza\Services\HoraTardeService())->hora();
+// v7.28: «Pieza desocupada» en el menú de la tarjeta (Recepción). El número rojo lo ve todo el que ve la tarjeta.
+$puedeMarcarDesocupada = $usuario->tienePermiso('habitaciones.marcar_desocupada');
 ?>
 
-<div x-data="habitacionesApp(<?= $puedeVerTodas ? 'true' : 'false' ?>, <?= (int) $usuario->id ?>, <?= $puedeGestionarEstado ? 'true' : 'false' ?>, <?= $puedeAgregarNota ? 'true' : 'false' ?>, <?= $puedeInspeccionar ? 'true' : 'false' ?>, <?= $puedeGestionarEdificios ? 'true' : 'false' ?>, <?= $puedeRelimpiar ? 'true' : 'false' ?>, <?= $puedeMarcarNochero ? 'true' : 'false' ?>, '<?= htmlspecialchars($horaTarde, ENT_QUOTES, 'UTF-8') ?>')"
+<div x-data="habitacionesApp(<?= $puedeVerTodas ? 'true' : 'false' ?>, <?= (int) $usuario->id ?>, <?= $puedeGestionarEstado ? 'true' : 'false' ?>, <?= $puedeAgregarNota ? 'true' : 'false' ?>, <?= $puedeInspeccionar ? 'true' : 'false' ?>, <?= $puedeGestionarEdificios ? 'true' : 'false' ?>, <?= $puedeRelimpiar ? 'true' : 'false' ?>, <?= $puedeMarcarNochero ? 'true' : 'false' ?>, '<?= htmlspecialchars($horaTarde, ENT_QUOTES, 'UTF-8') ?>', <?= $puedeMarcarDesocupada ? 'true' : 'false' ?>)"
      x-init="cargar()"
      @inspeccion-pre-entrega-registrada.window="onInspeccionRegistrada($event.detail)"
      @relimpieza-pedida.window="onRelimpiezaPedida($event.detail)">
@@ -251,7 +253,11 @@ $horaTarde = (new \Atankalama\Limpieza\Services\HoraTardeService())->hora();
                        :class="[colorHotelBorde(hab.hotel_codigo), estadoAuditado(hab.estado) && !puedeInspeccionar && !tieneNoVigente(hab) ? 'opacity-60' : '']">
                         <div class="p-4 flex flex-col gap-2">
                             <div class="flex items-start justify-between" :class="hab.es_prueba ? 'flex-wrap' : ''">
-                                <span class="font-bold text-gray-900 dark:text-gray-100" :class="hab.es_prueba ? 'text-lg' : 'text-2xl'" x-text="hab.numero"></span>
+                                <!-- v7.28: «Pieza desocupada» = número en rojo (Recepción avisó que el huésped ya dejó la pieza). -->
+                                <span class="font-bold"
+                                      :class="[hab.es_prueba ? 'text-lg' : 'text-2xl', hab.desocupada ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-gray-100']"
+                                      :title="hab.desocupada ? 'Recepción avisó que está desocupada · ' + (hab.desocupada_hora || '') : null"
+                                      x-text="hab.numero"></span>
                                 <div class="flex flex-col items-end gap-1">
                                     <span class="text-xs uppercase tracking-wide font-semibold"
                                           :class="etiquetaHotel(hab.hotel_codigo)"
@@ -264,7 +270,7 @@ $horaTarde = (new \Atankalama\Limpieza\Services\HoraTardeService())->hora();
                                                 <i data-lucide="edit-3" class="w-4 h-4"></i>
                                             </button>
                                         </template>
-                                        <template x-if="puedeGestionarEstado || puedeAgregarNota">
+                                        <template x-if="puedeGestionarEstado || puedeAgregarNota || puedeMarcarDesocupada">
                                             <button @click.stop="abrirMenuEstado(hab)"
                                                     class="p-1 text-gray-400 hover:text-blue-600 transition"
                                                     title="Más opciones">
@@ -524,6 +530,15 @@ $horaTarde = (new \Atankalama\Limpieza\Services\HoraTardeService())->hora();
                 </h3>
 
                 <div class="space-y-2">
+                    <!-- v7.28 «Pieza desocupada»: Recepción avisa que el huésped ya dejó la pieza; el número se pone
+                         rojo hasta que la pieza se termina de limpiar (o al día siguiente). -->
+                    <template x-if="puedeMarcarDesocupada">
+                        <button type="button" @click="alternarDesocupada(modalAccionesEstado.hab)" :disabled="desocupadaEnCurso"
+                                class="w-full min-h-[44px] text-left px-4 rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-50 inline-flex items-center gap-2">
+                            <i data-lucide="door-open" class="w-4 h-4 text-red-600 dark:text-red-400 flex-shrink-0"></i>
+                            <span x-text="modalAccionesEstado.hab.desocupada ? 'Quitar «Pieza desocupada»' : 'Pieza desocupada'"></span>
+                        </button>
+                    </template>
                     <template x-if="puedeMarcarLimpia(modalAccionesEstado.hab)">
                         <button type="button" @click="marcarLimpia(modalAccionesEstado.hab)" :disabled="accionEstadoEnCurso"
                                 class="w-full min-h-[44px] text-left px-4 rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-50">
@@ -598,8 +613,11 @@ $horaTarde = (new \Atankalama\Limpieza\Services\HoraTardeService())->hora();
 </div>
 
 <script>
-function habitacionesApp(puedeVerTodas, usuarioId, puedeGestionarEstado, puedeAgregarNota, puedeInspeccionar, puedeGestionarEdificios, puedeRelimpiar, puedeMarcarNochero, horaTarde) {
+function habitacionesApp(puedeVerTodas, usuarioId, puedeGestionarEstado, puedeAgregarNota, puedeInspeccionar, puedeGestionarEdificios, puedeRelimpiar, puedeMarcarNochero, horaTarde, puedeMarcarDesocupada) {
     return {
+        // v7.28: «Pieza desocupada» (Recepción). Ver HabitacionService::marcarDesocupada().
+        puedeMarcarDesocupada: !!puedeMarcarDesocupada,
+        desocupadaEnCurso: false,
         puedeVerTodas: puedeVerTodas,
         // v7.23: la chapa la cambia quien puede marcar nocheros; la hora de la tarde viene de Ajustes.
         puedeMarcarNochero: !!puedeMarcarNochero,
@@ -1048,6 +1066,8 @@ function habitacionesApp(puedeVerTodas, usuarioId, puedeGestionarEstado, puedeAg
         abrirMenuEstado(hab) {
             this.modalAccionesEstado.hab = hab;
             this.modalAccionesEstado.abierta = true;
+            // v7.28: los íconos del menú (x-if) no se dibujaban: lucide solo recorre lo que ya está en la página.
+            this.$nextTick(function () { lucide.createIcons(); });
         },
 
         cerrarMenuEstado() {
@@ -1110,16 +1130,38 @@ function habitacionesApp(puedeVerTodas, usuarioId, puedeGestionarEstado, puedeAg
             }
         },
 
+        // v7.28: además del estado, el permiso: Recepción veía estos tres botones y el servidor le respondía 403.
         puedeMarcarLimpia(hab) {
-            return !!hab && ['sucia', 'en_progreso', 'rechazada'].indexOf(hab.estado) !== -1;
+            return this.puedeGestionarEstado && !!hab && ['sucia', 'en_progreso', 'rechazada'].indexOf(hab.estado) !== -1;
         },
 
         puedeMarcarSucia(hab) {
-            return !!hab && ['en_progreso', 'aprobada', 'aprobada_con_observacion', 'aprobada_automatica', 'rechazada'].indexOf(hab.estado) !== -1;
+            return this.puedeGestionarEstado && !!hab && ['en_progreso', 'aprobada', 'aprobada_con_observacion', 'aprobada_automatica', 'rechazada'].indexOf(hab.estado) !== -1;
         },
 
         puedeSinAseoCliente(hab) {
-            return !!hab && ['sucia', 'en_progreso', 'rechazada'].indexOf(hab.estado) !== -1;
+            return this.puedeGestionarEstado && !!hab && ['sucia', 'en_progreso', 'rechazada'].indexOf(hab.estado) !== -1;
+        },
+
+        // v7.28 «Pieza desocupada»: marca o quita. Solo cambia el color del número; no toca el estado ni Cloudbeds.
+        async alternarDesocupada(hab) {
+            if (!hab || this.desocupadaEnCurso) return;
+            this.desocupadaEnCurso = true;
+            try {
+                var ruta = '/api/habitaciones/' + hab.id + '/desocupada';
+                var r = hab.desocupada ? await apiFetch(ruta, { method: 'DELETE' }) : await apiPost(ruta, {});
+                if (r && r.ok) {
+                    hab.desocupada = !!r.data.desocupada;
+                    hab.desocupada_hora = r.data.desocupada_hora;
+                    this.cerrarMenuEstado();
+                } else {
+                    alert((r && r.error && r.error.mensaje) || 'No pudimos guardar el aviso, intenta de nuevo en un momento.');
+                }
+            } catch (e) {
+                alert('No pudimos conectar con el servidor.');
+            } finally {
+                this.desocupadaEnCurso = false;
+            }
         },
 
         marcarLimpia(hab) {
@@ -1223,6 +1265,9 @@ function habitacionesApp(puedeVerTodas, usuarioId, puedeGestionarEstado, puedeAg
                                 tipo_nombre: a.tipo_nombre,
                                 // v7.28: código de camas (círculo rosado), también para quien limpia
                                 cloudbeds_room_name: a.cloudbeds_room_name,
+                                // v7.28: «Pieza desocupada» (número rojo)
+                                desocupada: !!a.desocupada,
+                                desocupada_hora: a.desocupada_hora,
                                 cb_frontdesk_status: a.cb_frontdesk_status,
                                 toca_sabanas: a.toca_sabanas
                             };

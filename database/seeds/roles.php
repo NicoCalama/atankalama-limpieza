@@ -12,6 +12,7 @@ return [
             'habitaciones.ver_asignadas_propias',
             'habitaciones.marcar_completada',
             'habitaciones.saltar',
+            'habitaciones.ver_desocupada', // v7.28: ve «Pieza desocupada» (número rojo)
             'cloudbeds.forzar_sincronizacion',
             'tickets.crear',
             'tickets.ver_propios',
@@ -36,6 +37,7 @@ return [
             'habitaciones.marcar_nochero',
             'habitaciones.agregar_nota',
             'habitaciones.gestionar_edificios',
+            'habitaciones.ver_desocupada', // v7.28
             'asignaciones.asignar_manual',
             'asignaciones.auto_asignar',
             'asignaciones.reordenar_cola_trabajador',
@@ -88,6 +90,9 @@ return [
             'habitaciones.ver_todas',
             'habitaciones.marcar_nochero',
             'habitaciones.agregar_nota',
+            // v7.28: «Pieza desocupada» desde el menú de la tarjeta (pedido del 16/11/2026).
+            'habitaciones.marcar_desocupada',
+            'habitaciones.ver_desocupada',
             'auditoria.ver_bandeja',
             'auditoria.aprobar',
             'auditoria.aprobar_con_observacion',
@@ -128,6 +133,7 @@ return [
             'habitaciones.ver_asignadas_propias',
             'habitaciones.marcar_completada',
             'habitaciones.saltar',
+            'habitaciones.ver_desocupada', // v7.28: ve «Pieza desocupada» (número rojo)
             'cloudbeds.forzar_sincronizacion',
             'tickets.crear',
             'tickets.ver_propios',

@@ -215,6 +215,15 @@ final class Kernel
             $authCheck,
             new PermissionCheck('habitaciones.agregar_nota'),
         ]);
+        // v7.28: «Pieza desocupada» (el número de la tarjeta se pone rojo). Ver HabitacionService::marcarDesocupada().
+        $router->post('/api/habitaciones/{id}/desocupada', [$habitaciones, 'marcarDesocupada'], [
+            $authCheck,
+            new PermissionCheck('habitaciones.marcar_desocupada'),
+        ]);
+        $router->delete('/api/habitaciones/{id}/desocupada', [$habitaciones, 'quitarDesocupada'], [
+            $authCheck,
+            new PermissionCheck('habitaciones.marcar_desocupada'),
+        ]);
 
         // Edificios
         $edificiosCtrl = new EdificiosController();

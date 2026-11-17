@@ -39,9 +39,9 @@ final class HomeService
      *
      * @return array<int, array<string, mixed>>
      */
-    public function colaTrabajador(int $usuarioId, string $fecha): array
+    public function colaTrabajador(int $usuarioId, string $fecha, bool $verDesocupada = false): array
     {
-        return $this->asignaciones->colaDelTrabajador($usuarioId, $fecha);
+        return $this->asignaciones->colaDelTrabajador($usuarioId, $fecha, $verDesocupada);
     }
 
     // -----------------------------------------------------------------------

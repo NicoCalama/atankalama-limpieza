@@ -214,6 +214,8 @@ CREATE TABLE #__habitaciones (
     nota_recepcion          TEXT,
     nota_recepcion_autor_id INT,
     nota_recepcion_at       VARCHAR(30),
+    desocupada_at           VARCHAR(30),                          -- v7.28: «Pieza desocupada» (ver schema SQLite)
+    desocupada_por          INT,
     -- Posición manual de la bandeja de auditoría (drag&drop de la supervisora); NULL = sin orden manual.
     auditoria_orden         INT,
     created_at              VARCHAR(30) NOT NULL DEFAULT (CONCAT(REPLACE(UTC_TIMESTAMP(3), ' ', 'T'), 'Z')),

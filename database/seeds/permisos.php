@@ -11,6 +11,9 @@ return [
     ['habitaciones.marcar_limpia_manual', 'Marcar una habitación como limpia sin checklist (queda pendiente de auditoría)', 'Habitaciones', 'global'],
     ['habitaciones.marcar_nochero', 'Marcar/desmarcar una habitación como nochero (aseo doble por turno minero)', 'Habitaciones', 'global'],
     ['habitaciones.agregar_nota', 'Dejar/quitar la nota de Recepción para la mucama en una habitación', 'Habitaciones', 'global'],
+    // v7.28 (pedido del 16/11/2026): Recepción avisa que el huésped ya dejó la pieza; el número se pone rojo.
+    ['habitaciones.marcar_desocupada', 'Marcar/quitar «Pieza desocupada» (el huésped ya dejó la pieza; el número de la tarjeta se pone rojo)', 'Habitaciones', 'global'],
+    ['habitaciones.ver_desocupada', 'Ver «Pieza desocupada»: el número de la pieza en rojo en las tarjetas que ya ve (Habitaciones e Inicio)', 'Habitaciones', 'global'],
     // v7: antes alcanzaba con habitaciones.ver_todas, así que Recepción también podía crear y borrar edificios.
     ['habitaciones.gestionar_edificios', 'Crear, editar y borrar edificios y asignar las habitaciones a edificio y piso (Ajustes → Edificios y Mapeo)', 'Habitaciones', 'global'],
     // v7.5: la habitación «PRUEBA» de cada hotel (smoke tests sin Cloudbeds ni avisos). Solo Admin por defecto.

@@ -8,6 +8,7 @@ use Atankalama\Limpieza\Core\Request;
 use Atankalama\Limpieza\Core\Response;
 use Atankalama\Limpieza\Services\AsignacionException;
 use Atankalama\Limpieza\Services\AsignacionService;
+use Atankalama\Limpieza\Services\HabitacionService;
 use Atankalama\Limpieza\Services\HabitacionesPrueba;
 use Atankalama\Limpieza\Services\ListasOpcionesException;
 use Atankalama\Limpieza\Services\ListasOpcionesService;
@@ -195,15 +196,17 @@ final class AsignacionesController
         // aparezca en este listado.
         $vistaCompleta = $esPropia && (($request->query['vista'] ?? null) === 'completa');
 
+        // v7.28: el número rojo de «Pieza desocupada» solo viaja con habitaciones.ver_desocupada.
+        $verDesocupada = $solicitante->tienePermiso(HabitacionService::PERMISO_VER_DESOCUPADA);
         if ($solicitante->tienePermiso('habitaciones.ver_todas') || $vistaCompleta) {
             // v7.5: la habitación de prueba solo la ve quien tiene el permiso (la dueña de la cola lo tiene:
             // solo a esa gente se le asigna).
             $cola = HabitacionesPrueba::filtrar(
-                $this->svc->colaDelTrabajador($usuarioId, $fechaStr),
+                $this->svc->colaDelTrabajador($usuarioId, $fechaStr, $verDesocupada),
                 $solicitante->tienePermiso(HabitacionesPrueba::PERMISO_VER),
             );
         } else {
-            $actual = $this->svc->habitacionActualDeCola($usuarioId, $fechaStr);
+            $actual = $this->svc->habitacionActualDeCola($usuarioId, $fechaStr, $verDesocupada);
             $cola = $actual === null ? [] : [$actual];
         }
         return Response::ok(['cola' => $cola, 'total' => count($cola)]);
