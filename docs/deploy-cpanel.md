@@ -4764,3 +4764,5 @@ la fecha y se rearma).
 2. Habitaciones carga y el menú ⋮ de una tarjeta abre (como Recepción, «Toallas adicionales» abre su formulario; no hace falta
    registrar).
 3. La ficha de una pieza en limpieza abre con su checklist (como Aseo o con la habitación PRUEBA).
+
+**Desplegada el 18/11/2026** (Nicolás: ZIP `build/limpieza-v7281-delta.zip`, sin SQL, desde `9ddc0ff`). Smoke OK (Nicolás).
