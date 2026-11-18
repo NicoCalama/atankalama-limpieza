@@ -201,7 +201,7 @@ re-limpieza, quien la pidió). DDL en
   `toallas.registrar_adicionales`. Contador −/+ que parte en 1 (1 a 50) y «Registrar»; el aviso dice «Habitación 305:
   2 toallas adicionales ✓». `POST /api/habitaciones/{id}/toallas-adicionales {cantidad, idempotency_key}`
   (`ToallasService::registrarAdicionales`): 201 al guardar; misma clave, misma pieza y misma cantidad = reintento (200,
-  `repetida`); una clave usada para otra cosa se ignora. La ventana cambia de clave si cambia la cantidad. Errores: 400
+  `repetida`); una clave usada para otra cosa se ignora. La ventana cambia de clave si cambia la cantidad. Si no hubo respuesta, la clave queda guardada por pieza 10 minutos (v7.28.1): registrar la misma cantidad después de cerrar y reabrir el menú no duplica. Errores: 400
   `CANTIDAD_REQUERIDA` / `CANTIDAD_INVALIDA`, 404 `HABITACION_NO_ENCONTRADA`, 400 `ES_AREA_COMUN`. Deja
   `habitacion.toallas_adicionales` en el `audit_log`.
 - **Cruce:** Reportes → Operaciones → Toallas (`ToallasService::reporte`): entregadas (pre-entrega + adicionales)

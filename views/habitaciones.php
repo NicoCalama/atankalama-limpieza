@@ -767,6 +767,10 @@ function habitacionesApp(puedeVerTodas, usuarioId, puedeGestionarEstado, puedeAg
         // y se vuelve a tocar «Registrar» con la misma cantidad.
         puedeToallasAdicionales: !!puedeToallasAdicionales,
         formToallas: { abierto: false, cantidad: 1, enviando: false, error: '', clave: null, claveCantidad: null },
+        // v7.28.1: envíos de «Toallas adicionales» sin respuesta (señal mala), por pieza: { cantidad, clave, t }. Si en
+        // los próximos 10 minutos se vuelve a registrar LA MISMA cantidad, aunque se haya cerrado y reabierto el menú,
+        // va con la misma clave y el servidor no la duplica. Mismo criterio que la pre-entrega (inspeccionPendientes).
+        toallasPendientes: {},
         aviso: '',
         avisoTimer: null,
         puedeVerTodas: puedeVerTodas,
@@ -1391,11 +1395,11 @@ function habitacionesApp(puedeVerTodas, usuarioId, puedeGestionarEstado, puedeAg
         },
 
         // Aviso corto de confirmación abajo de la pantalla (mismo estilo que el de la inspección pre-entrega).
-        mostrarAviso(mensaje) {
+        mostrarAviso(mensaje, ms) {
             var self = this;
             this.aviso = mensaje;
             clearTimeout(this.avisoTimer);
-            this.avisoTimer = setTimeout(function () { self.aviso = ''; }, 2500);
+            this.avisoTimer = setTimeout(function () { self.aviso = ''; }, ms || 2500);
         },
 
         cambiarCantidadToallas(delta) {
@@ -1408,9 +1412,12 @@ function habitacionesApp(puedeVerTodas, usuarioId, puedeGestionarEstado, puedeAg
             if (!hab || f.enviando) return;
             // Misma cantidad = misma clave (un reintento no duplica); otra cantidad = registro nuevo.
             if (f.clave === null || f.claveCantidad !== f.cantidad) {
-                f.clave = (window.crypto && typeof window.crypto.randomUUID === 'function')
-                    ? window.crypto.randomUUID()
-                    : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+                var pendiente = this.toallasPendientes[hab.id];
+                f.clave = (pendiente && pendiente.cantidad === f.cantidad && Date.now() - pendiente.t < 10 * 60 * 1000)
+                    ? pendiente.clave
+                    : ((window.crypto && typeof window.crypto.randomUUID === 'function')
+                        ? window.crypto.randomUUID()
+                        : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2));
                 f.claveCantidad = f.cantidad;
             }
             f.enviando = true;
@@ -1421,13 +1428,20 @@ function habitacionesApp(puedeVerTodas, usuarioId, puedeGestionarEstado, puedeAg
                     idempotency_key: f.clave
                 });
                 if (r && r.ok) {
+                    delete this.toallasPendientes[hab.id];
                     var n = r.data.registro.cantidad;
                     this.cerrarMenuEstado();
-                    this.mostrarAviso('Habitación ' + hab.numero + ': ' + n + (n === 1 ? ' toalla adicional' : ' toallas adicionales') + ' ✓');
+                    // v7.28.1: «repetida» = el envío sin respuesta de antes sí había llegado. Se dice, por si en
+                    // realidad eran otras toallas: el próximo «Registrar» va con clave nueva.
+                    this.mostrarAviso(r.data.repetida
+                        ? 'Habitación ' + hab.numero + ': ' + (n === 1 ? 'esa toalla ya estaba registrada' : 'esas ' + n + ' toallas ya estaban registradas') + ' (no se duplicó). Si entregaste otras, vuelve a registrarlas.'
+                        : 'Habitación ' + hab.numero + ': ' + n + (n === 1 ? ' toalla adicional' : ' toallas adicionales') + ' ✓',
+                        r.data.repetida ? 6000 : 2500);
                 } else {
                     f.error = (r && r.error && r.error.mensaje) || 'No pudimos guardar las toallas, intenta de nuevo en un momento.';
                 }
             } catch (e) {
+                this.toallasPendientes[hab.id] = { cantidad: f.cantidad, clave: f.clave, t: Date.now() };
                 f.error = 'No pudimos confirmar si se guardó. Revisa la señal y vuelve a tocar Registrar: si ya había llegado, no se duplica.';
             } finally {
                 f.enviando = false;

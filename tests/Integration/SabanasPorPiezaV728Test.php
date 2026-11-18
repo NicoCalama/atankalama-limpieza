@@ -11,6 +11,7 @@ use Atankalama\Limpieza\Core\Response;
 use Atankalama\Limpieza\Core\Router;
 use Atankalama\Limpieza\Services\AuthService;
 use Atankalama\Limpieza\Services\ChecklistException;
+use Atankalama\Limpieza\Services\ChecklistService;
 use Atankalama\Limpieza\Services\SabanasException;
 use Atankalama\Limpieza\Services\SabanasOpcionesService;
 use Atankalama\Limpieza\Tests\Support\EscenarioCicloLimpieza;
@@ -310,6 +311,38 @@ final class SabanasPorPiezaV728Test extends TestCase
             $this->assertSame('CHECKLIST_INCOMPLETO', $ex->codigo);
         }
         $this->chk->marcarItem($e->id, $this->itemSabanas($e->templateId), true, $this->ana);
+        $this->chk->completar($e->id, $this->ana);
+        $this->assertSame(0, (int) $this->filaHab('101')['sabanas_manual_pendiente']);
+    }
+
+    /**
+     * v7.28.1 (revisión del 18/11): la carrera que solo frena el chequeo de DENTRO de la transacción de completar().
+     * En el test de arriba el cambio se suma antes de llamar a completar(), así que lo frena el primer chequeo. Aquí
+     * la limpieza se lee sin sábanas (como al empezar completar()) y el cambio llega después.
+     */
+    public function testElCambioSumadoJustoAntesDeCerrarSeExigeDentroDeLaTransaccion(): void
+    {
+        $id = $this->hab['101'];
+        $this->asig->asignarManual($id, $this->ana, $this->hoy);
+        $e = $this->chk->iniciarEjecucion($id, $this->ana, $this->hoy);
+        $this->marcarVisibles($e->id, $this->ana);
+        $antes = $this->chk->obtenerEjecucion($e->id);
+        $this->assertNotNull($antes);
+        $this->assertFalse($antes->conCambioSabanas, 'la limpieza parte sin sábanas');
+        $this->assertTrue($this->datos($this->pedir('POST', "/api/habitaciones/{$id}/sabanas/manual", 'recepcion'))['sumado_a_limpieza']);
+
+        $exigir = new \ReflectionMethod(ChecklistService::class, 'exigirSabanasSumadas');
+        try {
+            $exigir->invoke($this->chk, $e->id, $antes);
+            $this->fail('debía exigir el ítem de sábanas que se sumó');
+        } catch (ChecklistException $ex) {
+            $this->assertSame('CHECKLIST_INCOMPLETO', $ex->codigo);
+            $this->assertStringContainsString('Se agregó un cambio de sábanas', $ex->getMessage());
+        }
+
+        // Con el ítem marcado deja pasar, y la limpieza se cierra dando el cambio por hecho.
+        $this->chk->marcarItem($e->id, $this->itemSabanas($e->templateId), true, $this->ana);
+        $exigir->invoke($this->chk, $e->id, $antes);
         $this->chk->completar($e->id, $this->ana);
         $this->assertSame(0, (int) $this->filaHab('101')['sabanas_manual_pendiente']);
     }

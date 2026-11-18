@@ -828,6 +828,26 @@ final class ChecklistService
     }
 
     /**
+     * v7.28: Supervisora o Recepción pudieron sumar un cambio de sábanas justo antes de cerrar la limpieza (entre el
+     * cálculo de completar() y su candado): se vuelve a mirar dentro de la transacción, para no darlo por hecho sin
+     * que se marque el ítem. Es un método aparte para poder probar esa carrera (v7.28.1): con la limpieza leída antes
+     * del cambio, completar() ya no lo ve en su primer chequeo. El test lo llama directo; que completar() lo llame no
+     * tiene test (no hay costura entre los dos chequeos: HabitacionService es final).
+     */
+    private function exigirSabanasSumadas(int $ejecucionId, EjecucionChecklist $antes): void
+    {
+        $actual = $this->obtenerEjecucion($ejecucionId);
+        if ($actual !== null && $actual->conCambioSabanas && !$antes->conCambioSabanas
+            && $this->calcularProgreso($actual)['obligatorios_pendientes'] > 0) {
+            throw new ChecklistException(
+                'CHECKLIST_INCOMPLETO',
+                'Se agregó un cambio de sábanas a esta limpieza: márcalo para poder terminar.',
+                409
+            );
+        }
+    }
+
+    /**
      * Rechaza operar sobre una ejecución HUÉRFANA: si su asignación fue desactivada
      * (activa=0), la habitación fue reasignada a otra persona o desasignada por la
      * supervisora, y quien tenía la ejecución en curso ya no debe poder marcar ni
@@ -1234,17 +1254,7 @@ final class ChecklistService
                     409
                 );
             }
-            // v7.28: Supervisora o Recepción pudieron sumar un cambio de sábanas justo ahora (entre el cálculo de
-            // arriba y este candado): se vuelve a mirar, para no darlo por hecho sin que se marque el ítem.
-            $ejecActual = $this->obtenerEjecucion($ejecucionId);
-            if ($ejecActual !== null && $ejecActual->conCambioSabanas && !$ejec->conCambioSabanas
-                && $this->calcularProgreso($ejecActual)['obligatorios_pendientes'] > 0) {
-                throw new ChecklistException(
-                    'CHECKLIST_INCOMPLETO',
-                    'Se agregó un cambio de sábanas a esta limpieza: márcalo para poder terminar.',
-                    409
-                );
-            }
+            $this->exigirSabanasSumadas($ejecucionId, $ejec);
             $cerradas = Database::execute(
                 "UPDATE #__ejecuciones_checklist
                     SET estado = 'completada',

@@ -272,7 +272,7 @@ app y cuando «Habitación terminada» responde 409 (solo con la cola local vac�
 han llegado); trae el ítem «Sábanas» con un aviso ámbar. Para que no se cuele sin marcar, `completar()` vuelve
 a leer la ejecución dentro de su transacción, después del candado de la pieza: si mientras tanto pasó a llevar
 sábanas y falta su ítem, responde `409 CHECKLIST_INCOMPLETO` («Se agregó un cambio de sábanas a esta limpieza:
-márcalo para poder terminar.»). Detalle en [ocupacion-y-sabanas.md](ocupacion-y-sabanas.md) §3.5.
+márcalo para poder terminar.»). Si ese «terminar» había quedado en la cola local por falta de señal (v7.28.1), ese 409 no se reintenta: sale de la cola, se relee el checklist y se muestra el motivo. Detalle en [ocupacion-y-sabanas.md](ocupacion-y-sabanas.md) §3.5.
 
 **Sin cambio de sábanas** (`con_cambio_sabanas = 0`), los ítems «Sábanas»:
 - no viajan en `GET /api/ejecuciones/{id}` (ni a la trabajadora ni a la inspección, que lee la misma lista)

@@ -4724,3 +4724,43 @@ archivos nuevos, las columnas, las tablas y los permisos pueden quedar: nada de 
 **Desplegada el 17/11/2026** (Nicolás: SQL de arriba y después el ZIP `build/limpieza-v728-delta.zip`, desde `0ef04ed`).
 Smoke OK (Nicolás). Lo siguiente es de terreno: confirmar el paso 6 (el sync con Cloudbeds sin errores en las primeras horas) y que
 Recepción empiece a anotar las toallas en la pre-entrega, para que el reporte de Operaciones tenga datos.
+
+### 11.62 Release "arreglos de la revisión de la v7.28" → v7.28.1
+
+Origen: revisión independiente de la v7.28 (`/review`, 18/11/2026, con verificación de cada hallazgo). Nicolás eligió arreglar
+M1, B2 y B3. B1 queda fuera: el detalle de una pieza y su historial muestran la marca «Pieza desocupada» aunque el rol no tenga
+`habitaciones.ver_desocupada`; hoy no afecta a nadie porque todos los roles lo tienen.
+
+**Qué cambia:**
+- **M1** (`views/habitacion-detalle.php`): si «Habitación terminada» quedó esperando señal y mientras tanto Recepción o la
+  Supervisora sumaron un cambio de sábanas, al volver la señal el servidor rechaza el «terminar» (falta el ítem). Antes ese rechazo
+  se tomaba como falla de red y la pantalla quedaba en «Confirmando...» hasta recargar tres veces. Ahora el «terminar» sale de la
+  cola, aparecen el ítem de sábanas y el aviso ámbar, y se muestra el motivo. Los demás rechazos siguen igual. Las marcas que
+  esperaban en la cola se mandan antes que el «terminar», y este solo sale si ya no queda ninguna (si una marca falla al volver la
+  señal, el «terminar» espera la vuelta siguiente: así el «faltan ítems» de esa marca no se confunde con el de las sábanas).
+- **B2** (`views/habitaciones.php`): «Toallas adicionales» guarda por pieza, durante 10 minutos, la clave de un envío sin respuesta.
+  Si la recepcionista cierra el menú y vuelve a registrar la misma cantidad, va con la misma clave y el servidor no la duplica
+  (mismo criterio que la pre-entrega). Una cantidad distinta es un registro nuevo. Si el servidor reconoce el reintento, el aviso lo
+  dice («esas 3 toallas ya estaban registradas (no se duplicó). Si entregaste otras, vuelve a registrarlas.»).
+- **B3** (`src/Services/ChecklistService.php`): el segundo chequeo de sábanas dentro de la transacción de `completar()` pasa a un
+  método propio, `exigirSabanasSumadas()`, sin cambiar lo que hace, y tiene su test
+  (`SabanasPorPiezaV728Test::testElCambioSumadoJustoAntesDeCerrarSeExigeDentroDeLaTransaccion`).
+
+Probado en el banco con Playwright simulando el corte de señal (M1) y la respuesta perdida (B2), y con el código de la v7.28 como
+control: ahí M1 queda en «Confirmando...» y B2 guarda dos filas.
+
+**Sin SQL**, sin `.env`, sin `vendor/`, sin estáticos de `public/` y sin cambios en los cron.
+
+**ZIP:** `build/limpieza-v7281-delta.zip`, con `git -c core.autocrlf=false archive --prefix=limpieza/app_core/` (se extrae en
+`public_html/`). 4 archivos: `CHANGELOG.md`, `src/Services/ChecklistService.php`, `views/habitacion-detalle.php` y
+`views/habitaciones.php`. La fila de la v7.28.1 del `CHANGELOG.md` va fechada el día del deploy (si no se sube el 18/11, se corrige
+la fecha y se rearma).
+**Vuelta atrás:** `build/limpieza-v7281-vuelta-atras.zip`, con los mismos archivos en la v7.28 (`c981b13`).
+
+**Cuándo subir:** fuera de 15:45–16:05 y de 23:45–00:00.
+
+**Smoke:**
+1. Badge **v7.28.1** (en incógnito) y `/api/health` 200 con `checks.esquema.ok: true`.
+2. Habitaciones carga y el menú ⋮ de una tarjeta abre (como Recepción, «Toallas adicionales» abre su formulario; no hace falta
+   registrar).
+3. La ficha de una pieza en limpieza abre con su checklist (como Aseo o con la habitación PRUEBA).

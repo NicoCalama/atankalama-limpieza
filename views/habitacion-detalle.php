@@ -1221,12 +1221,19 @@ function habitacionDetalleApp(habitacionId, usuarioId) {
             this.guardarColaLocal();
         },
 
+        // v7.28.1: distingue «el servidor dijo que no» de «no hubo respuesta». Si al reintentar el «terminar» de la
+        // cola el servidor responde CHECKLIST_INCOMPLETO (p. ej. le sumaron un cambio de sábanas mientras no había
+        // señal), reintentarlo no sirve: hay que marcar el ítem que falta.
         async enviarCompletar() {
             try {
                 var json = await apiPost('/api/habitaciones/' + this.habitacionId + '/completar', {});
-                return !!(json && json.ok);
+                if (json && json.ok) return { estado: 'ok' };
+                if (json && json.error && json.error.codigo === 'CHECKLIST_INCOMPLETO') {
+                    return { estado: 'rechazado', mensaje: json.error.mensaje };
+                }
+                return { estado: 'sin_respuesta' };
             } catch (e) {
-                return false;
+                return { estado: 'sin_respuesta' };
             }
         },
 
@@ -1235,13 +1242,33 @@ function habitacionDetalleApp(habitacionId, usuarioId) {
             this._procesandoCola = true;
             this.errorPermanente = false;
 
-            var pendientes = this.cola.slice();
+            // v7.28.1: primero las marcas y al final el «terminar», y este solo si ya no queda ninguna marca en la cola.
+            // Si una marca falló en esta vuelta, el servidor diría «faltan ítems» por esa marca (no por un cambio de
+            // sábanas) y el «terminar» se sacaría de la cola por error: se queda esperando la próxima vuelta.
+            var pendientes = this.cola.slice().sort(function (a, b) {
+                return (a.tipo === 'completar' ? 1 : 0) - (b.tipo === 'completar' ? 1 : 0);
+            });
             for (var i = 0; i < pendientes.length; i++) {
                 var entrada = pendientes[i];
                 var tipo = entrada.tipo || 'item';
+                if (tipo === 'completar' && this.cola.some(function (c) { return c.tipo !== 'completar'; })) {
+                    continue;
+                }
+                var resultado = tipo === 'completar' ? await this.enviarCompletar() : null;
                 var exito = tipo === 'completar'
-                    ? await this.enviarCompletar()
+                    ? resultado.estado === 'ok'
                     : await this.enviarMarca(entrada.item_id, entrada.marcado);
+
+                if (resultado && resultado.estado === 'rechazado') {
+                    // v7.28.1: el «terminar» sale de la cola (deja de decir «Confirmando...»), se relee el
+                    // checklist (trae el ítem de sábanas y su aviso) y se muestra el motivo.
+                    this.cola = this.cola.filter(function (c) { return c.timestamp_local !== entrada.timestamp_local; });
+                    this.guardarColaLocal();
+                    await this.refrescarChecklist();
+                    await this.$nextTick();
+                    alert(resultado.mensaje || 'No pudimos completar.');
+                    continue;
+                }
 
                 if (exito) {
                     // Quitar de la cola real
