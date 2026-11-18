@@ -4720,3 +4720,7 @@ archivos nuevos, las columnas, las tablas y los permisos pueden quedar: nada de 
 6. **Cloudbeds, primera hora:** las pasadas automáticas del sync siguen saliendo sin errores (historial de sincronizaciones) y no aparece la
    alerta P0 de sync. La v7.28 no cambia lo que se le escribe a Cloudbeds (lo prueba `CloudbedsSinCambiosV728Test`), pero es la primera vez
    que estas consultas corren contra MariaDB.
+
+**Desplegada el 17/11/2026** (Nicolás: SQL de arriba y después el ZIP `build/limpieza-v728-delta.zip`, desde `0ef04ed`).
+Smoke OK (Nicolás). Lo siguiente es de terreno: confirmar el paso 6 (el sync con Cloudbeds sin errores en las primeras horas) y que
+Recepción empiece a anotar las toallas en la pre-entrega, para que el reporte de Operaciones tenga datos.
