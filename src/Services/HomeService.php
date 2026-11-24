@@ -9,6 +9,7 @@ use Atankalama\Limpieza\Core\Database;
 use Atankalama\Limpieza\Helpers\Changelog;
 use Atankalama\Limpieza\Helpers\Fechas;
 use Atankalama\Limpieza\Models\AlertaActiva;
+use Atankalama\Limpieza\Models\Ticket;
 
 /**
  * Servicio de datos para las cuatro homes (trabajador, supervisora, recepción, admin).
@@ -319,12 +320,13 @@ final class HomeService
             [$hotelId]
         )['c'] ?? 0);
 
-        // Tickets abiertos del hotel
+        // Tickets pendientes del hotel (misma definición que la barra de mantención y los reportes)
+        $phPendientes = implode(',', array_fill(0, count(Ticket::ESTADOS_PENDIENTES), '?'));
         $ticketsAbiertos = (int) (Database::fetchOne(
             "SELECT COUNT(*) AS c FROM #__tickets t
-              WHERE t.hotel_id = ? AND t.estado IN ('abierto','en_progreso')
+              WHERE t.hotel_id = ? AND t.estado IN ({$phPendientes})
                 AND NOT EXISTS (SELECT 1 FROM #__habitaciones hp WHERE hp.id = t.habitacion_id AND hp.es_prueba = 1)",
-            [$hotelId]
+            array_merge([$hotelId], Ticket::ESTADOS_PENDIENTES)
         )['c'] ?? 0);
 
         // (El tiempo promedio por pieza salió del Inicio en la v7.10, decisión de Nicolás del 18/10/2026.)

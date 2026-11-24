@@ -25,6 +25,21 @@ final class TicketService
     ) {
     }
 
+    /**
+     * v7.29: condición SQL «el ticket de $alias no tiene responsable», para ir con AND: sin
+     * asignado_a y sin fila en tickets_asignados. Única definición: la usan el chip «Sin asignar»
+     * de listar(), la barra de mantención (AvisoMantencionService) y los reportes.
+     * $alias es un identificador del código (p. ej. `t`), nunca un dato del usuario.
+     */
+    public static function sqlSinResponsable(string $alias = 't'): string
+    {
+        if (preg_match('/^[a-z_]+$/', $alias) !== 1) {
+            throw new \InvalidArgumentException("Alias no válido: {$alias}");
+        }
+        return "({$alias}.asignado_a IS NULL"
+            . " AND NOT EXISTS (SELECT 1 FROM #__tickets_asignados ta WHERE ta.ticket_id = {$alias}.id))";
+    }
+
     /** El de mantención usa el mismo PushService que este servicio (en los tests, el mismo doble). */
     private function avisoMantencion(): AvisoMantencionService
     {
@@ -283,10 +298,9 @@ final class TicketService
         $estado = $filtros['estado'] ?? null;
         if (is_string($estado) && $estado !== '') {
             if ($estado === Ticket::ESTADO_CERRADO) {
-                // El chip "Cerrados" de la UI agrupa resuelto+cerrado
-                $sql .= ' AND t.estado IN (?, ?)';
-                $params[] = Ticket::ESTADO_RESUELTO;
-                $params[] = Ticket::ESTADO_CERRADO;
+                // El chip "Cerrados" de la UI agrupa los con cierre (resuelto + cerrado)
+                $sql .= ' AND t.estado IN (' . implode(',', array_fill(0, count(Ticket::ESTADOS_CON_CIERRE), '?')) . ')';
+                array_push($params, ...Ticket::ESTADOS_CON_CIERRE);
             } else {
                 $sql .= ' AND t.estado = ?';
                 $params[] = $estado;
@@ -310,7 +324,7 @@ final class TicketService
         }
         // Complemento de asignado_a: los que todavía no tiene nadie
         if (($filtros['sin_asignar'] ?? false) === true) {
-            $sql .= ' AND t.asignado_a IS NULL AND NOT EXISTS (SELECT 1 FROM #__tickets_asignados ta WHERE ta.ticket_id = t.id)';
+            $sql .= ' AND ' . self::sqlSinResponsable('t');
         }
         // prioridad es VARCHAR ('baja'|'normal'|'alta'|'urgente'): un ORDER BY alfabético
         // dejaba 'alta' al final (después de 'baja'), no segunda tras 'urgente'. El CASE
@@ -534,10 +548,18 @@ final class TicketService
             throw new TicketException('TICKET_CERRADO', 'No se puede cambiar el estado de un ticket cerrado.', 409);
         }
 
-        $resueltoAt = $ticket->resueltoAt;
-        if ($nuevoEstado === Ticket::ESTADO_RESUELTO && $ticket->resueltoAt === null) {
-            $resueltoAt = (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.v\Z');
-        }
+        // v7.29 (dec. 5 y 26): resuelto_at es la hora del cierre vigente, la que usan los reportes.
+        //  - reabrir (pasar a pendiente) lo limpia: el ticket ya no está cerrado;
+        //  - pasar a resuelto toma siempre la hora actual (también al volver a resolver);
+        //  - cerrar desde resuelto conserva la hora de la resolución (o la actual si faltaba);
+        //  - cerrar directo, desde un pendiente, toma la hora actual.
+        $ahora = (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.v\Z');
+        $resueltoAt = match (true) {
+            in_array($nuevoEstado, Ticket::ESTADOS_PENDIENTES, true) => null,
+            $nuevoEstado === Ticket::ESTADO_RESUELTO => $ahora,
+            $ticket->estado === Ticket::ESTADO_RESUELTO => $ticket->resueltoAt ?? $ahora,
+            default => $ahora,
+        };
 
         Database::execute(
             "UPDATE #__tickets
@@ -552,7 +574,7 @@ final class TicketService
             'desde' => $ticket->estado, 'hasta' => $nuevoEstado,
         ]);
 
-        if (in_array($nuevoEstado, [Ticket::ESTADO_RESUELTO, Ticket::ESTADO_CERRADO], true)) {
+        if (in_array($nuevoEstado, Ticket::ESTADOS_CON_CIERRE, true)) {
             $this->alertas->resolverPorDedupe(AlertaActiva::TIPO_TICKET_NUEVO, "ticket:{$ticketId}");
         }
 
