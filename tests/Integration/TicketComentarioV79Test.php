@@ -29,7 +29,9 @@ final class TicketComentarioV79Test extends TestCase
         Database::execute("INSERT INTO hoteles (codigo, nombre) VALUES ('1_sur', '1 Sur')");
         $this->hotel = (int) Database::fetchColumn("SELECT id FROM hoteles WHERE codigo = '1_sur'");
         [$this->berta] = TestDatabase::crearUsuario('22222222-2', 'Berta', 'Aseo');
-        $this->tipo = TestDatabase::opcionId('ticket_tipo', 'Fuga o problema de agua');
+        // v7.29: sin pieza, el tipo es un nodo de «Recepción» en la clasificación del hotel.
+        TestDatabase::sembrarClasificacion();
+        $this->tipo = TestDatabase::nodoId($this->hotel, 'Recepción', 'Puerta o cerradura');
     }
 
     /** @param array<string, mixed> $cuerpo */
@@ -65,7 +67,7 @@ final class TicketComentarioV79Test extends TestCase
     {
         $ticket = $this->ticket($this->crear(['comentario' => "  Gotea la llave del lavamanos.\r\nTraer golilla de 1/2\"  "]));
 
-        $this->assertSame('Fuga o problema de agua', $ticket['titulo']);
+        $this->assertSame('Puerta o cerradura', $ticket['titulo']);
         $this->assertSame("Gotea la llave del lavamanos.\nTraer golilla de 1/2\"", $ticket['descripcion'], 'sin espacios en los bordes y con «\n»');
         $this->assertSame($ticket['descripcion'], Database::fetchColumn('SELECT descripcion FROM tickets WHERE id = ?', [$ticket['id']]));
     }
@@ -75,8 +77,8 @@ final class TicketComentarioV79Test extends TestCase
         $sinCampo = $this->ticket($this->crear([]));
         $soloEspacios = $this->ticket($this->crear(['comentario' => "  \r\n  "]));
 
-        $this->assertSame('Fuga o problema de agua', $sinCampo['descripcion']);
-        $this->assertSame('Fuga o problema de agua', $soloEspacios['descripcion']);
+        $this->assertSame('Puerta o cerradura', $sinCampo['descripcion']);
+        $this->assertSame('Puerta o cerradura', $soloEspacios['descripcion']);
     }
 
     public function testElTopeEsDe500CaracteresContandoTildesYSaltosComoUno(): void

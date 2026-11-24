@@ -32,7 +32,16 @@ final class ListasOpcionesController
         return Response::ok(['listas' => $this->svc->resumen()]);
     }
 
-    /** GET /api/listas/{lista}[?todos=1] — activas para elegir; con todos=1 (Ajustes) también las desactivadas. */
+    /**
+     * GET /api/listas/{lista}[?todos=1] — activas para elegir; con todos=1 (Ajustes) también las
+     * desactivadas. Trae `max_nombre`, el largo máximo de un nombre en esa lista.
+     *
+     * v7.29, la clasificación de tickets (`ticket_tipo`, un árbol por hotel), con `hotel_id` opcional:
+     *  - sin todos=1, solo los nodos visibles para quien reporta (id, nombre, hotel_id, padre_id, pide,
+     *    orden, nivel);
+     *  - con todos=1 (listas.editar), todos los nodos con activo, hijos_activos, activo_rama y visible,
+     *    para los avisos del editor.
+     */
     public function listar(Request $request): Response
     {
         $todos = ($request->query['todos'] ?? '') === '1';
@@ -43,10 +52,54 @@ final class ListasOpcionesController
         if (!$this->svc->existe($lista)) {
             return Response::error('LISTA_INVALIDA', 'Esa lista no existe.', 404);
         }
-        return Response::ok(['opciones' => $this->svc->listar($lista, !$todos)]);
+        $maxNombre = $this->svc->maxNombre($lista);
+        if ($lista !== ListasOpcionesService::ARBOL) {
+            return Response::ok(['opciones' => $this->svc->listar($lista, !$todos), 'max_nombre' => $maxNombre]);
+        }
+
+        $hotelParam = $request->query['hotel_id'] ?? null;
+        $hotelId = null;
+        if ($hotelParam !== null && $hotelParam !== '') {
+            if (!is_string($hotelParam) || !ctype_digit($hotelParam)) {
+                return Response::error('PARAMETROS_INVALIDOS', 'Hotel inválido.', 400);
+            }
+            $hotelId = (int) $hotelParam;
+        }
+        $nodos = $this->svc->nodos($hotelId);
+        if ($todos) {
+            $opciones = array_map(static fn(array $n): array => [
+                'id' => $n['id'],
+                'nombre' => $n['nombre'],
+                'hotel_id' => $n['hotel_id'],
+                'padre_id' => $n['padre_id'],
+                'pide' => $n['pide'],
+                'activo' => $n['activo'],
+                'orden' => $n['orden'],
+                'nivel' => $n['nivel'],
+                'hijos_activos' => $n['hijos_activos'],
+                'activo_rama' => $n['activo_rama'],
+                'visible' => $n['visible'],
+            ], $nodos);
+        } else {
+            $opciones = [];
+            foreach ($nodos as $n) {
+                if ($n['visible']) {
+                    $opciones[] = [
+                        'id' => $n['id'],
+                        'nombre' => $n['nombre'],
+                        'hotel_id' => $n['hotel_id'],
+                        'padre_id' => $n['padre_id'],
+                        'pide' => $n['pide'],
+                        'orden' => $n['orden'],
+                        'nivel' => $n['nivel'],
+                    ];
+                }
+            }
+        }
+        return Response::ok(['opciones' => $opciones, 'max_nombre' => $maxNombre]);
     }
 
-    /** POST /api/listas/{lista} {nombre} */
+    /** POST /api/listas/{lista} {nombre, padre_id?, hotel_id?} — padre y hotel solo en la clasificación de tickets. */
     public function crear(Request $request): Response
     {
         if (($error = $this->exigir($request, true)) !== null) {
@@ -56,8 +109,21 @@ final class ListasOpcionesController
         if ($nombre === '') {
             return Response::error('PARAMETROS_INVALIDOS', 'Escribe el nombre de la opción.', 400);
         }
+        // Un padre u hotel que no es un número se rechaza: leerlo como 0 crearía un Lugar sin avisar.
+        foreach (['padre_id', 'hotel_id'] as $campo) {
+            $valor = $request->cuerpo[$campo] ?? null;
+            if ($valor !== null && !is_int($valor) && !(is_string($valor) && ctype_digit($valor))) {
+                return Response::error('PARAMETROS_INVALIDOS', 'No encontramos dónde agregar esa opción. Recarga la página.', 400);
+            }
+        }
         try {
-            $id = $this->svc->crear((string) ($request->ruta['lista'] ?? ''), $nombre, $request->usuario->id);
+            $id = $this->svc->crear(
+                (string) ($request->ruta['lista'] ?? ''),
+                $nombre,
+                $request->usuario->id,
+                $request->inputInt('padre_id', 0) ?? 0,
+                $request->inputInt('hotel_id', 0) ?? 0,
+            );
         } catch (ListasOpcionesException $e) {
             return Response::error($e->codigo, $e->getMessage(), $e->httpStatus);
         }
@@ -93,7 +159,10 @@ final class ListasOpcionesController
         return Response::ok(['ok' => true]);
     }
 
-    /** PUT /api/listas/{lista}/orden {ids: [int, ...]} — todas las opciones de la lista, en el orden nuevo. */
+    /**
+     * PUT /api/listas/{lista}/orden {ids: [int, ...]} — todas las opciones de la lista en el orden nuevo; en la
+     * clasificación de tickets, todos los hermanos del nivel abierto (los del primer id).
+     */
     public function reordenar(Request $request): Response
     {
         if (($error = $this->exigir($request, true)) !== null) {

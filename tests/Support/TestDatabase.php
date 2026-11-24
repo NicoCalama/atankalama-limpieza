@@ -8,6 +8,7 @@ use Atankalama\Limpieza\Core\Config;
 use Atankalama\Limpieza\Core\Database;
 use Atankalama\Limpieza\Services\EsquemaService;
 use Atankalama\Limpieza\Services\PasswordService;
+use Atankalama\Limpieza\Support\SemillaClasificacion;
 
 final class TestDatabase
 {
@@ -74,7 +75,9 @@ final class TestDatabase
         }
 
         // Listas de selección (v7.3): igual que scripts/seed.php. Rechazar, saltar y reasignar exigen
-        // una opción activa, así que toda base de prueba nace con las iniciales.
+        // una opción activa, así que toda base de prueba nace con las iniciales. La clasificación de
+        // tickets (v7.29) es por hotel: cada test la siembra después de crear sus hoteles
+        // (sembrarClasificacion()).
         foreach (require $seedDir . '/listas_opciones.php' as $lista => $opciones) {
             foreach ($opciones as $i => $nombre) {
                 Database::execute(
@@ -93,11 +96,42 @@ final class TestDatabase
     /** Id de una opción de lista sembrada (v7.3), para los tests que rechazan, saltan o reasignan. */
     public static function opcionId(string $lista, string $nombre): int
     {
-        $id = Database::fetchColumn('SELECT id FROM #__listas_opciones WHERE lista = ? AND nombre = ?', [$lista, $nombre]);
+        $id = Database::fetchColumn(
+            'SELECT id FROM #__listas_opciones WHERE lista = ? AND nombre = ? AND hotel_id = 0 AND padre_id = 0',
+            [$lista, $nombre]
+        );
         if ($id === false || $id === null) {
             throw new \RuntimeException("No existe la opción «{$nombre}» en la lista {$lista}");
         }
         return (int) $id;
+    }
+
+    /**
+     * v7.29: siembra la clasificación de problemas (Lugar › Dónde › Qué pasó) de los hoteles que ya están
+     * en la base, o solo del de $codigoHotel. recrear() no crea hoteles: se llama después de insertarlos.
+     */
+    public static function sembrarClasificacion(?string $codigoHotel = null): void
+    {
+        foreach (SemillaClasificacion::sentencias($codigoHotel) as $sql) {
+            Database::execute($sql);
+        }
+    }
+
+    /** v7.29: id de un nodo de la clasificación de un hotel, bajando por su ruta: nodoId($h, 'Pieza', 'Inodoro'). */
+    public static function nodoId(int $hotelId, string ...$ruta): int
+    {
+        $padre = 0;
+        foreach ($ruta as $nombre) {
+            $id = Database::fetchColumn(
+                "SELECT id FROM #__listas_opciones WHERE lista = 'ticket_tipo' AND hotel_id = ? AND padre_id = ? AND nombre = ?",
+                [$hotelId, $padre, $nombre]
+            );
+            if ($id === false || $id === null) {
+                throw new \RuntimeException('No existe el nodo «' . implode(' › ', $ruta) . "» en el hotel {$hotelId}");
+            }
+            $padre = (int) $id;
+        }
+        return $padre;
     }
 
     /**

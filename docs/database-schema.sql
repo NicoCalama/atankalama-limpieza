@@ -477,16 +477,25 @@ CREATE INDEX idx_extras_areas_ejecucion ON extras_areas_comunes(ejecucion_id);
 -- desactivan, para que el historial conserve la opción. El NO de Recepción usa su propia tabla
 -- (motivos_revision_entrega, FK desde revisiones_entrega) y la pantalla la muestra como una lista más.
 -- Va antes de auditorias: auditorias.motivo_id la referencia (en MariaDB la FK exige el orden).
+-- v7.29: clasificación de tickets Lugar › Dónde › Qué pasó, por hotel. Vive en la lista 'ticket_tipo' como
+-- un árbol: hotel_id = hotel de la opción (en TODOS los nodos del árbol de ese hotel; 0 = común: las otras
+-- listas y «Clasificación anterior», que agrupa apagadas las opciones de antes de la v7.29); padre_id = 0 en
+-- el nivel Lugar; pide = 'pieza' o 'area' solo en los dos lugares fijos («Pieza» y «Áreas comunes»), NULL
+-- en el resto. Sin FK en hotel_id ni padre_id (el 0 no existe en ninguna tabla): la integridad la asegura
+-- ListasOpcionesService, que no borra ni cambia de rama. No se editan a mano en phpMyAdmin.
 CREATE TABLE listas_opciones (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     lista       TEXT NOT NULL CHECK (lista IN (
         'rechazo', 'saltar', 'reasignar', 'nota_recepcion', 'ticket_tipo', 'ticket_respuesta', 'sin_inspeccion', 'area_apoyo'
     )),
-    nombre      TEXT NOT NULL,                                 -- 'Baño sucio' (2 a 60, lo valida el servicio)
+    nombre      TEXT NOT NULL,                                 -- 'Baño sucio' (2 a 60, lo valida el servicio; 40 en el árbol)
     activo      INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0, 1)),
     orden       INTEGER NOT NULL DEFAULT 0,
     created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    UNIQUE (lista, nombre)
+    hotel_id    INTEGER NOT NULL DEFAULT 0,                    -- v7.29: hotel de la opción (0 = común)
+    padre_id    INTEGER NOT NULL DEFAULT 0,                    -- v7.29: 0 = nivel Lugar (o lista plana)
+    pide        TEXT CHECK (pide IN ('pieza', 'area')),        -- v7.29: solo en los lugares fijos
+    UNIQUE (lista, hotel_id, padre_id, nombre)                 -- v7.29: el nombre se repite en otro hotel o bajo otro padre
 );
 CREATE INDEX idx_listas_opciones_lista ON listas_opciones(lista, orden);
 
@@ -694,7 +703,7 @@ CREATE TABLE tickets (
     asignado_at      TEXT,                                  -- cuándo se asignó (no cuándo se creó) — para tiempo de resolución en reportes
     idempotency_key  TEXT,                                  -- UUID del cliente: evita duplicar el ticket si un reintento por red repite el POST
     novedad_id       INTEGER,                                -- id devuelto por novedades al sincronizar la creación (NovedadesSyncService) — se reenvía al cerrar para vincular ambas novedades
-    tipo_id          INTEGER,                                -- v7.4: tipo de problema elegido (lista «ticket_tipo»); NULL en los de antes
+    tipo_id          INTEGER,                                -- v7.29: último nivel elegido (Dónde o Qué pasó) de la lista del hotel. Los anteriores a la v7.29 cuelgan de «Clasificación anterior» (hotel_id 0); NULL en los de antes de la v7.4
     created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     resuelto_at      TEXT,

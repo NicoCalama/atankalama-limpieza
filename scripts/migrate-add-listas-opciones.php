@@ -15,7 +15,8 @@ declare(strict_types=1);
  *   - permiso listas.editar → todo rol con permisos.asignar_a_rol (el Admin; el '__ALL__' del seed solo
  *     se expande al sembrar). DEFAULT APLICADO (aprobado por el usuario): solo Admin edita las listas,
  *   - las opciones iniciales de cada lista que esté vacía (database/seeds/listas_opciones.php; desde la v7.4
- *     también mensaje a la mucama, tipo de problema y respuestas de un ticket).
+ *     también mensaje a la mucama y respuestas de un ticket; el tipo de problema, desde la v7.29, es la
+ *     clasificación por hotel de scripts/migrate-add-clasificacion-tickets.php).
  *
  * En installs frescos todo esto lo crean init-db.php y seed.php. Portable (SQLite dev + MariaDB prod) e
  * idempotente. Sin `const` ni funciones de nivel superior: un test lo incluye dos veces en el mismo proceso.
@@ -177,7 +178,8 @@ foreach ($rolesAdmin as $rol) {
 
 // 5. Opciones iniciales de cada lista vacía (no re-crea las que alguien desactivó). Solo las listas que
 // acepta el CHECK de arriba: las que se sumaron después las siembra su propia migración (la v7.11,
-// «sin_inspeccion», scripts/migrate-add-sin-inspeccion.php).
+// «sin_inspeccion», scripts/migrate-add-sin-inspeccion.php). Desde la v7.29 «ticket_tipo» ya no está en
+// la semilla de listas planas: la clasificación por hotel la siembra scripts/migrate-add-clasificacion-tickets.php.
 $listasV74 = ['rechazo', 'saltar', 'reasignar', 'nota_recepcion', 'ticket_tipo', 'ticket_respuesta'];
 foreach (require __DIR__ . '/../database/seeds/listas_opciones.php' as $lista => $opciones) {
     if (!in_array($lista, $listasV74, true)) {

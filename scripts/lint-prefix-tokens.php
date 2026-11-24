@@ -31,6 +31,8 @@ $tables = [
     'alertas_config', 'cloudbeds_sync_historial', 'cloudbeds_config', 'tickets', 'logs_eventos',
     'audit_log', 'copilot_conversaciones', 'copilot_mensajes', 'notificaciones_disponibilidad',
     'push_subscriptions', 'notificaciones', 'motivos_revision_entrega', 'revisiones_entrega',
+    // v7.29: la clasificación de tickets y las tablas de tickets con guion bajo (el \b de «tickets» no las cubre).
+    'listas_opciones', 'tickets_comentarios', 'tickets_asignados', 'tickets_adjuntos',
 ];
 // Match del nombre más largo primero (ej. usuarios_roles antes que usuarios).
 usort($tables, static fn($a, $b) => strlen($b) <=> strlen($a));
