@@ -9,10 +9,12 @@
  * El período y el hotel son de la página: cargar() pide solo lo de la pestaña abierta (nunca Toallas sin su
  * permiso) y, en Tickets, avisa al parcial con el evento «filtros-operaciones».
  *
- * Variables requeridas: $usuario (Atankalama\Limpieza\Models\Usuario), $puedeToallas, $puedeTickets (bool)
+ * Variables requeridas: $usuario (Atankalama\Limpieza\Models\Usuario), $puedeToallas, $puedeTickets y
+ * $puedePersonas (bool; la sección «Por persona» de Tickets)
  */
 $puedeToallas = (bool) ($puedeToallas ?? false);
 $puedeTickets = (bool) ($puedeTickets ?? false);
+$puedePersonas = (bool) ($puedePersonas ?? false);
 ?>
 
 <div x-data="reportesOperaciones(<?= $puedeToallas ? 'true' : 'false' ?>, <?= $puedeTickets ? 'true' : 'false' ?>)" x-init="iniciar()"

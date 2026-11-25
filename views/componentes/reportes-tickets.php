@@ -6,6 +6,8 @@
  * - La clasificación (Lugar › Dónde › Qué pasó, en cascada) es de acá: después de cada carga se la devuelve a la
  *   página con «clasificacion-tickets», para el Excel. El servidor la valida y la devuelve normalizada.
  * - Datos: GET /api/reportes/tickets (TicketsReporteService::reporte). Permiso: reportes.ver_tickets.
+ * - «Por persona» (R5 y R6) solo se dibuja con $puedePersonas (reportes.ver_tickets_personas); el servidor manda
+ *   `por_persona` = null a quien no lo tiene, así que el permiso manda en los dos lados.
  * - Los nombres de hoteles, opciones, piezas y áreas se editan en la app: van siempre con x-text, nunca como HTML
  *   (lo vigila SinHtmlCrudoV729Test). Los íconos dentro de x-if/x-for son SVG en línea (Lucide no llega ahí).
  */
@@ -481,6 +483,121 @@
                     </section>
                 </div>
             </template>
+<?php if ($puedePersonas ?? false): ?>
+
+                    <!-- R5 y R6 · Por persona (reportes.ver_tickets_personas). Fuera de «total > 0»: R6-A va por la
+                         fecha en que se marcó resuelto y R6-B es la foto de hoy, así que pueden tener datos aunque
+                         no se haya creado ningún ticket en el período. -->
+                    <template x-if="datos.por_persona">
+                        <section class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl overflow-hidden">
+                            <div class="px-4 py-3 border-b border-gray-200 dark:border-gray-700">
+                                <h2 class="text-sm font-semibold text-gray-900 dark:text-gray-100">Por persona</h2>
+                            </div>
+
+                            <!-- R5 · Quién reporta -->
+                            <h3 class="px-4 pt-3 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Quién reporta</h3>
+                            <template x-if="datos.por_persona.quien_reporta.length === 0">
+                                <p class="px-4 py-2 text-sm text-gray-500 dark:text-gray-400">Nadie reportó en el período.</p>
+                            </template>
+                            <template x-if="datos.por_persona.quien_reporta.length > 0">
+                                <div class="overflow-x-auto">
+                                    <table class="w-full text-sm">
+                                        <thead class="text-xs text-gray-500 dark:text-gray-400">
+                                            <tr>
+                                                <th class="px-3 py-2 text-left font-medium">Persona</th>
+                                                <th class="px-3 py-2 text-right font-medium">Tickets</th>
+                                                <th class="px-3 py-2 text-right font-medium">% del total</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <template x-for="q in quienVisibles()" :key="q.usuario_id">
+                                                <tr class="border-t border-gray-100 dark:border-gray-700 text-gray-800 dark:text-gray-200">
+                                                    <td class="px-3 py-2 break-words" x-text="q.nombre"></td>
+                                                    <td class="px-3 py-2 text-right font-semibold" x-text="fmtNum(q.creados)"></td>
+                                                    <td class="px-3 py-2 text-right" x-text="fmtPct(q.pct)"></td>
+                                                </tr>
+                                            </template>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </template>
+                            <template x-if="datos.por_persona.quien_reporta.length > PERSONAS_EN_PANTALLA">
+                                <div class="px-4 py-2 border-t border-gray-100 dark:border-gray-700">
+                                    <button type="button" @click="verTodasPersonas = !verTodasPersonas" class="min-h-[44px] text-sm font-medium text-blue-700 dark:text-blue-300"
+                                            x-text="verTodasPersonas ? 'Ver menos' : 'Ver todas (' + datos.por_persona.quien_reporta.length + ')'"></button>
+                                </div>
+                            </template>
+
+                            <!-- R6-A · Quién marcó resuelto -->
+                            <h3 class="px-4 pt-4 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 border-t border-gray-200 dark:border-gray-700">Quién marcó resuelto</h3>
+                            <p class="px-4 pt-1 text-xs text-gray-500 dark:text-gray-400">Por la fecha en que lo marcó y solo si hoy tiene cierre. Horas desde que se reportó.</p>
+                            <template x-if="datos.por_persona.resolvieron.length === 0">
+                                <p class="px-4 py-2 text-sm text-gray-500 dark:text-gray-400">Nadie marcó resuelto en el período.</p>
+                            </template>
+                            <template x-if="datos.por_persona.resolvieron.length > 0">
+                                <div class="overflow-x-auto">
+                                    <table class="w-full text-sm">
+                                        <thead class="text-xs text-gray-500 dark:text-gray-400">
+                                            <tr>
+                                                <th class="px-3 py-2 text-left font-medium">Persona</th>
+                                                <th class="px-3 py-2 text-right font-medium">Resueltos</th>
+                                                <th class="px-3 py-2 text-right font-medium">Horas prom.</th>
+                                                <th class="px-3 py-2 text-right font-medium">Máximo</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <template x-for="r in datos.por_persona.resolvieron" :key="r.usuario_id === null ? 'sistema' : r.usuario_id">
+                                                <tr class="border-t border-gray-100 dark:border-gray-700 text-gray-800 dark:text-gray-200">
+                                                    <td class="px-3 py-2 break-words">
+                                                        <span x-text="r.nombre"></span>
+                                                        <span x-show="r.pocos_datos" class="ml-1 inline-block px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-700 text-xs text-gray-600 dark:text-gray-300">pocos datos</span>
+                                                    </td>
+                                                    <td class="px-3 py-2 text-right font-semibold" x-text="fmtNum(r.resueltos)"></td>
+                                                    <td class="px-3 py-2 text-right" x-text="fmtHoras(r.horas_promedio)"></td>
+                                                    <td class="px-3 py-2 text-right" x-text="fmtHoras(r.horas_maximo)"></td>
+                                                </tr>
+                                            </template>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </template>
+                            <p x-show="datos.por_persona.cerrados_sin_resolver > 0" class="px-4 py-2 text-xs text-gray-500 dark:text-gray-400"
+                               x-text="fmtNum(datos.por_persona.cerrados_sin_resolver) + (datos.por_persona.cerrados_sin_resolver === 1 ? ' cerrado' : ' cerrados') + ' en el período sin marcar resuelto.'"></p>
+
+                            <!-- R6-B · Pendientes por responsable -->
+                            <h3 class="px-4 pt-4 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 border-t border-gray-200 dark:border-gray-700">Pendientes por responsable</h3>
+                            <p class="px-4 pt-1 text-xs text-gray-500 dark:text-gray-400">Hoy, sin el período. Un ticket con dos responsables cuenta para los dos.</p>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-sm">
+                                    <thead class="text-xs text-gray-500 dark:text-gray-400">
+                                        <tr>
+                                            <th class="px-3 py-2 text-left font-medium">Responsable</th>
+                                            <th class="px-3 py-2 text-right font-medium">Pendientes</th>
+                                            <th class="px-3 py-2 text-right font-medium">Días prom.</th>
+                                            <th class="px-3 py-2 text-right font-medium">Más antiguo</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <template x-for="r in datos.por_persona.pendientes_por_responsable" :key="r.usuario_id">
+                                            <tr class="border-t border-gray-100 dark:border-gray-700 text-gray-800 dark:text-gray-200">
+                                                <td class="px-3 py-2 break-words" x-text="r.nombre"></td>
+                                                <td class="px-3 py-2 text-right font-semibold" x-text="fmtNum(r.pendientes)"></td>
+                                                <td class="px-3 py-2 text-right whitespace-nowrap" x-text="fmtDias(r.dias_promedio)"></td>
+                                                <td class="px-3 py-2 text-right whitespace-nowrap" x-text="fmtDias(r.dias_maximo)"></td>
+                                            </tr>
+                                        </template>
+                                        <tr class="border-t-2 border-gray-200 dark:border-gray-600 text-gray-800 dark:text-gray-200">
+                                            <td class="px-3 py-2 font-medium">Sin responsable</td>
+                                            <td class="px-3 py-2 text-right font-semibold" x-text="fmtNum(datos.por_persona.pendientes_sin_responsable.pendientes)"></td>
+                                            <td class="px-3 py-2 text-right whitespace-nowrap" x-text="fmtDias(datos.por_persona.pendientes_sin_responsable.dias_promedio)"></td>
+                                            <td class="px-3 py-2 text-right whitespace-nowrap" x-text="fmtDias(datos.por_persona.pendientes_sin_responsable.dias_maximo)"></td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
+                    </template>
+<?php endif; ?>
         </div>
     </template>
 </div>
@@ -489,6 +606,7 @@
 function reportesTickets() {
     return {
         PIEZAS_EN_PANTALLA: 20,
+        PERSONAS_EN_PANTALLA: 10,
         desde: '',
         hasta: '',
         hotel: 'ambos',
@@ -503,6 +621,7 @@ function reportesTickets() {
         abiertos: {},
         abiertosCmp: {},
         verTodasPiezas: false,
+        verTodasPersonas: false,
         verTablaDias: false,
 
         // La página manda el período y el hotel. Sin cambios (y sin «forzar»), no se vuelve a pedir.
@@ -538,6 +657,7 @@ function reportesTickets() {
                     this.datos = r.data;
                     this.cargado = this.params().toString();
                     this.verTodasPiezas = false;
+                    this.verTodasPersonas = false;
                     this.abiertosCmp = {};
                     // El lugar más grande viene abierto (si tiene algo que abrir).
                     this.abiertos = {};
@@ -703,6 +823,15 @@ function reportesTickets() {
         piezasVisibles() {
             var filas = this.datos.por_pieza.filas;
             return this.verTodasPiezas ? filas : filas.slice(0, this.PIEZAS_EN_PANTALLA);
+        },
+
+        quienVisibles() {
+            var filas = this.datos.por_persona.quien_reporta;
+            return this.verTodasPersonas ? filas : filas.slice(0, this.PERSONAS_EN_PANTALLA);
+        },
+
+        fmtDias(d) {
+            return d === null || d === undefined ? '—' : Number(d).toLocaleString('es-CL', { maximumFractionDigits: 1 }) + (Number(d) === 1 ? ' día' : ' días');
         },
 
         conN(horas, n) {

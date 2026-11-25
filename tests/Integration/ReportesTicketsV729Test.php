@@ -18,9 +18,10 @@ use Atankalama\Limpieza\Tests\Support\TestDatabase;
 use PHPUnit\Framework\TestCase;
 
 /**
- * v7.29 bloque D: Reportes → Operaciones → Tickets (TicketsReporteService). Rutas y pestañas por permiso, cada
+ * v7.29 bloques D y E: Reportes → Operaciones → Tickets (TicketsReporteService). Rutas y pestañas por permiso, cada
  * reporte con datos sintéticos (días de Chile, agrupación por nombre entre hoteles, filas propias, la PRUEBA fuera,
- * filtros en cascada, 1.ª respuesta, comparativo, últimos 30 días) y el Excel sin títulos ni nombres.
+ * filtros en cascada, 1.ª respuesta, comparativo, últimos 30 días), el Excel sin títulos ni nombres y, solo con
+ * reportes.ver_tickets_personas, «Por persona» (quién reporta, quién marcó resuelto, pendientes por responsable).
  */
 final class ReportesTicketsV729Test extends TestCase
 {
@@ -123,6 +124,53 @@ final class ReportesTicketsV729Test extends TestCase
         $this->fail("No está la fila {$clave}: " . json_encode(array_column($filas, 'clave')));
     }
 
+    /** Una persona sin sesión (solo para que aparezca su nombre). */
+    private function persona(string $nombre): int
+    {
+        Database::execute("INSERT INTO usuarios (rut, nombre, password_hash, activo, hotel_default) VALUES (?, ?, 'x', 1, 'ambos')", [uniqid('rut-'), $nombre]);
+        return Database::lastInsertId();
+    }
+
+    /** Un cambio de estado en el audit, con el mismo formato de Logger::audit y la hora local que se pida. */
+    private function evento(int $ticket, ?int $usuario, string $desde, string $hasta, string $local): void
+    {
+        Database::execute(
+            "INSERT INTO audit_log (usuario_id, accion, entidad, entidad_id, detalles_json, created_at) VALUES (?, 'ticket.cambiar_estado', 'ticket', ?, ?, ?)",
+            [$usuario, $ticket, json_encode(['desde' => $desde, 'hasta' => $hasta]), $this->utc($local)]
+        );
+    }
+
+    /** @return array<string, mixed> */
+    private function personas(string $desde, string $hasta, string $hotel = 'ambos', array $clasif = []): array
+    {
+        $pp = $this->svc->reporte($desde, $hasta, $hotel, $clasif, self::HOY, conPersonas: true)['por_persona'];
+        $this->assertIsArray($pp);
+        return $pp;
+    }
+
+    /**
+     * Los nombres de las hojas de un .xlsx. Lee el zip a mano (cabeceras locales) para no depender de la extensión
+     * zip, que no siempre está instalada.
+     *
+     * @return list<string>
+     */
+    private function hojasDelXlsx(string $contenido): array
+    {
+        $libro = null;
+        for ($pos = strpos($contenido, "PK\x03\x04"); $pos !== false; $pos = strpos($contenido, "PK\x03\x04", $pos + 4)) {
+            $cab = unpack('vversion/vflags/vmetodo/vhora/vfecha/Vcrc/Vcomprimido/Voriginal/vlargoNombre/vlargoExtra', substr($contenido, $pos + 4, 26));
+            if (substr($contenido, $pos + 30, $cab['largoNombre']) !== 'xl/workbook.xml') {
+                continue;
+            }
+            $datos = substr($contenido, $pos + 30 + $cab['largoNombre'] + $cab['largoExtra'], $cab['comprimido']);
+            $libro = $cab['metodo'] === 8 ? gzinflate($datos) : $datos;
+            break;
+        }
+        $this->assertIsString($libro, 'el .xlsx trae xl/workbook.xml');
+        preg_match_all('/<sheet [^>]*name="([^"]*)"/', $libro, $m);
+        return array_map(static fn (string $n): string => html_entity_decode($n, ENT_QUOTES | ENT_XML1, 'UTF-8'), $m[1]);
+    }
+
     /** Un rol propio con solo estos permisos y un usuario con sesión. */
     private function tokenConPermisos(string $rut, string $rol, string ...$permisos): string
     {
@@ -164,12 +212,20 @@ final class ReportesTicketsV729Test extends TestCase
         $ok = $this->pedir($router, '/api/reportes/tickets', $soloTickets, ['desde' => $hoy, 'hasta' => $hoy]);
         $this->assertSame(200, $ok->status, $ok->cuerpo);
         $this->assertSame(1, json_decode($ok->cuerpo, true)['data']['resumen']['total']);
+        $this->assertNull(json_decode($ok->cuerpo, true)['data']['por_persona'], 'sin ver_tickets_personas no hay «Por persona»');
+        $xlsxSinPersonas = $this->pedir($router, '/api/reportes/tickets/exportar', $soloTickets, ['desde' => $hoy, 'hasta' => $hoy]);
+        $this->assertSame(200, $xlsxSinPersonas->status);
+        $this->assertSame(['Resumen', 'Por lugar', 'Hotel x lugar', 'Por día', 'Comparativo', 'Por pieza o área', 'Datos'], $this->hojasDelXlsx($xlsxSinPersonas->cuerpo));
+        $this->assertStringNotContainsString('Ana Reportante', $ok->cuerpo);
+        $conAdmin = json_decode($this->pedir($router, '/api/reportes/tickets', $admin, ['desde' => $hoy, 'hasta' => $hoy])->cuerpo, true)['data'];
+        $this->assertSame('Ana Reportante', $conAdmin['por_persona']['quien_reporta'][0]['nombre']);
         $this->assertSame(403, $this->pedir($router, '/api/reportes/toallas', $soloTickets)->status, 'sin reportes.ver no hay Toallas');
 
         $xlsx = $this->pedir($router, '/api/reportes/tickets/exportar', $admin, ['desde' => $hoy, 'hasta' => $hoy]);
         $this->assertSame(200, $xlsx->status);
         $this->assertStringStartsWith('PK', $xlsx->cuerpo, 'es un .xlsx');
         $this->assertSame('no-store', $xlsx->headers()['Cache-Control'] ?? null);
+        $this->assertContains('Por persona', $this->hojasDelXlsx($xlsx->cuerpo));
 
         // Solo reportes.ver_tickets: entra a Operaciones con la pestaña Tickets y sin Toallas; el menú no muestra RRHH.
         $pagina = $this->pedir($router, '/reportes/operaciones', $soloTickets);
@@ -183,6 +239,7 @@ final class ReportesTicketsV729Test extends TestCase
         $this->assertStringNotContainsString('Reportes · RRHH</span>', $pagina->cuerpo, 'barra del celular sin RRHH');
         $this->assertStringContainsString('text-gray-500 dark:text-gray-400">Tickets</span>', $pagina->cuerpo, 'el «Más» del celular dice qué hay en Operaciones');
         $this->assertStringNotContainsString('>Toallas y tickets</span>', $pagina->cuerpo);
+        $this->assertStringNotContainsString('Quién marcó resuelto', $pagina->cuerpo, 'sin el permiso, la sección ni se dibuja');
         $this->assertSame(302, $this->pedir($router, '/reportes', $soloTickets)->status, 'RRHH sigue con reportes.ver');
 
         // Solo reportes.ver: Toallas como antes, sin la pestaña Tickets.
@@ -196,6 +253,7 @@ final class ReportesTicketsV729Test extends TestCase
         $this->assertStringContainsString("elegirTab('toallas')", $ambos->cuerpo);
         $this->assertStringContainsString("elegirTab('tickets')", $ambos->cuerpo);
         $this->assertStringContainsString('>Toallas y tickets</span>', $ambos->cuerpo);
+        $this->assertStringContainsString('Quién marcó resuelto', $ambos->cuerpo);
 
         $this->assertSame(302, $this->pedir($router, '/reportes/operaciones', $aseo)->status);
     }
@@ -548,6 +606,161 @@ final class ReportesTicketsV729Test extends TestCase
         foreach (['Título reservado', 'Descripción reservada', 'Ana Reportante', 'Bruno Resolutor'] as $privado) {
             $this->assertStringNotContainsString($privado, $todo);
         }
-        $this->assertArrayNotHasKey('por_persona', $this->reporte('2026-11-01', '2026-11-04'));
+        $this->assertNull($this->reporte('2026-11-01', '2026-11-04')['por_persona']);
+
+        // Con el permiso: las dos hojas por persona antes de «Datos», que sigue sin nombres.
+        $conPersonas = $this->svc->hojasReporte('2026-11-01', '2026-11-04', 'ambos', [], self::HOY, conPersonas: true);
+        $this->assertSame(
+            ['Resumen', 'Por lugar', 'Hotel x lugar', 'Por día', 'Comparativo', 'Por pieza o área', 'Quién reporta', 'Por persona', 'Datos'],
+            array_keys($conPersonas)
+        );
+        $this->assertSame(['Ana Reportante', 2, 100.0], $conPersonas['Quién reporta'][1]);
+        $this->assertStringContainsString('Bruno Resolutor', json_encode($conPersonas['Por persona'], JSON_UNESCAPED_UNICODE));
+        $this->assertSame($hojas['Datos'], $conPersonas['Datos']);
+        foreach (['Título reservado', 'Descripción reservada'] as $privado) {
+            $this->assertStringNotContainsString($privado, json_encode($conPersonas, JSON_UNESCAPED_UNICODE));
+        }
+    }
+
+    // ── R5 y R6 · Por persona ───────────────────────────────────────────────
+
+    public function testQuienReportaTraeATodasLasPersonas(): void
+    {
+        $inodoro = $this->nodo($this->hotel1, 'Pieza', 'Inodoro');
+        // 12 personas: la k-ésima reporta k tickets (78 en total).
+        $total = 0;
+        for ($k = 1; $k <= 12; $k++) {
+            $id = $this->persona(sprintf('Persona %02d', $k));
+            for ($i = 0; $i < $k; $i++) {
+                $tk = $this->ticket($this->hotel1, $this->p101, $inodoro, '2026-11-02 08:00');
+                Database::execute('UPDATE tickets SET levantado_por = ? WHERE id = ?', [$id, $tk]);
+                $total++;
+            }
+        }
+        // Uno en la PRUEBA y otro fuera del período no cuentan.
+        $this->ticket($this->hotel1, $this->prueba, $inodoro, '2026-11-02 08:00');
+        $this->ticket($this->hotel1, $this->p101, $inodoro, '2026-10-20 08:00');
+
+        $q = $this->personas('2026-11-01', '2026-11-04')['quien_reporta'];
+        $this->assertCount(12, $q);
+        $this->assertSame(['Persona 12', 12], [$q[0]['nombre'], $q[0]['creados']]);
+        $this->assertSame(['Persona 01', 1], [$q[11]['nombre'], $q[11]['creados']]);
+        $this->assertSame(round(12 / $total * 100, 1), $q[0]['pct']);
+        $this->assertSame($total, array_sum(array_column($q, 'creados')));
+
+        $hoja = $this->svc->hojasReporte('2026-11-01', '2026-11-04', 'ambos', [], self::HOY, conPersonas: true)['Quién reporta'];
+        $this->assertCount(13, $hoja, 'el Excel trae a las 12, no solo las 10 de la pantalla');
+    }
+
+    public function testQuienMarcoResueltoCuentaElUltimoYSoloSiHoyTieneCierre(): void
+    {
+        $carla = $this->persona('Carla Tercera');
+        $inodoro = $this->nodo($this->hotel1, 'Pieza', 'Inodoro');
+        $recepcion = $this->nodo($this->hotel1, 'Recepción', 'Puerta o cerradura');
+
+        // A: Bruno lo resuelve, se reabre y Carla lo resuelve de nuevo → cuenta solo Carla (4 h desde la creación).
+        $a = $this->ticket($this->hotel1, $this->p101, $inodoro, '2026-11-02 08:00', 'resuelto', '2026-11-02 12:00');
+        $this->evento($a, $this->bruno, 'abierto', 'resuelto', '2026-11-02 09:00');
+        $this->evento($a, $this->bruno, 'resuelto', 'abierto', '2026-11-02 10:00');
+        $this->evento($a, $carla, 'abierto', 'resuelto', '2026-11-02 12:00');
+        // B: Bruno lo resolvió pero se reabrió y sigue pendiente → no suma.
+        $b = $this->ticket($this->hotel1, $this->p102, $inodoro, '2026-11-02 08:00', 'en_progreso');
+        $this->evento($b, $this->bruno, 'abierto', 'resuelto', '2026-11-02 09:00');
+        $this->evento($b, $this->bruno, 'resuelto', 'en_progreso', '2026-11-02 10:00');
+        // C: creado antes del período y resuelto dentro, después cerrado → cuenta (por la fecha del evento): 50 h.
+        $c = $this->ticket($this->hotel1, $this->p101, $inodoro, '2026-10-31 10:00', 'cerrado', '2026-11-02 12:00');
+        $this->evento($c, $this->bruno, 'abierto', 'resuelto', '2026-11-02 12:00');
+        $this->evento($c, $this->bruno, 'resuelto', 'cerrado', '2026-11-03 09:00');
+        // D: resuelto por el sistema (sin usuario) → «Sistema», 1 h.
+        $d = $this->ticket($this->hotel1, $this->p101, $recepcion, '2026-11-03 08:00', 'resuelto', '2026-11-03 09:00');
+        $this->evento($d, null, 'abierto', 'resuelto', '2026-11-03 09:00');
+        // E: resuelto después del período → no entra.
+        $e = $this->ticket($this->hotel1, $this->p101, $inodoro, '2026-11-03 08:00', 'resuelto', '2026-11-10 08:00');
+        $this->evento($e, $carla, 'abierto', 'resuelto', '2026-11-10 08:00');
+        // F: cerrado directo dentro del período, sin pasar por resuelto → «cerrados sin marcar resuelto».
+        $f = $this->ticket($this->hotel1, $this->p102, $inodoro, '2026-11-03 08:00', 'cerrado', '2026-11-03 10:00');
+        $this->evento($f, $this->bruno, 'abierto', 'cerrado', '2026-11-03 10:00');
+        // H: Bruno lo resolvió, se reabrió y se cerró directo → no es de Bruno; cuenta como cerrado sin marcar resuelto.
+        $h = $this->ticket($this->hotel1, $this->p101, $inodoro, '2026-11-02 08:00', 'cerrado', '2026-11-03 15:00');
+        $this->evento($h, $this->bruno, 'abierto', 'resuelto', '2026-11-02 10:00');
+        $this->evento($h, $carla, 'resuelto', 'abierto', '2026-11-03 09:00');
+        $this->evento($h, $carla, 'abierto', 'cerrado', '2026-11-03 15:00');
+        // I: hotel 2, resuelto por Carla → solo sale sin filtro de hotel.
+        $i = $this->ticket($this->hotel2, $this->p201, null, '2026-11-02 08:00', 'resuelto', '2026-11-02 10:00');
+        $this->evento($i, $carla, 'abierto', 'resuelto', '2026-11-02 10:00');
+        // G: en la PRUEBA → nada.
+        $g = $this->ticket($this->hotel1, $this->prueba, $inodoro, '2026-11-02 08:00', 'resuelto', '2026-11-02 09:00');
+        $this->evento($g, $this->bruno, 'abierto', 'resuelto', '2026-11-02 09:00');
+
+        $pp = $this->personas('2026-11-01', '2026-11-04');
+        $porNombre = array_column($pp['resolvieron'], null, 'nombre');
+        $this->assertSame(['Carla Tercera', 'Bruno Resolutor', 'Sistema'], array_keys($porNombre), 'de mayor a menor');
+        $this->assertSame([1, 50.0, 50.0, true], [$porNombre['Bruno Resolutor']['resueltos'], $porNombre['Bruno Resolutor']['horas_promedio'], $porNombre['Bruno Resolutor']['horas_maximo'], $porNombre['Bruno Resolutor']['pocos_datos']]);
+        $this->assertSame([2, 3.0, 4.0], [$porNombre['Carla Tercera']['resueltos'], $porNombre['Carla Tercera']['horas_promedio'], $porNombre['Carla Tercera']['horas_maximo']]);
+        $this->assertSame([null, 1, 1.0], [$porNombre['Sistema']['usuario_id'], $porNombre['Sistema']['resueltos'], $porNombre['Sistema']['horas_promedio']]);
+        $this->assertSame(2, $pp['cerrados_sin_resolver'], 'F (cerrado directo) y H (reabierto y cerrado directo)');
+
+        // Con un hotel elegido, lo del otro hotel no cuenta.
+        $hotel1 = array_column($this->personas('2026-11-01', '2026-11-04', '1_sur')['resolvieron'], null, 'nombre');
+        $this->assertSame(1, $hotel1['Carla Tercera']['resueltos']);
+
+        // La clasificación filtra: con Lugar = Recepción solo queda el del sistema.
+        $soloRecepcion = $this->personas('2026-11-01', '2026-11-04', 'ambos', ['lugar' => 'n:recepcion']);
+        $this->assertSame(['Sistema'], array_column($soloRecepcion['resolvieron'], 'nombre'));
+        $this->assertSame(0, $soloRecepcion['cerrados_sin_resolver']);
+
+        // Un día sin tickets creados: «Por persona» igual trae lo resuelto ese día (va por la fecha del evento).
+        $soloEl2 = $this->svc->reporte('2026-11-02', '2026-11-02', 'ambos', [], self::HOY, conPersonas: true);
+        $this->assertSame(['Carla Tercera', 'Bruno Resolutor'], array_column($soloEl2['por_persona']['resolvieron'], 'nombre'));
+        Database::execute("UPDATE tickets SET created_at = ? WHERE created_at >= ?", [$this->utc('2026-10-01 08:00'), $this->utc('2026-11-02 00:00')]);
+        $sinCreados = $this->svc->reporte('2026-11-02', '2026-11-02', 'ambos', [], self::HOY, conPersonas: true);
+        $this->assertSame(0, $sinCreados['resumen']['total']);
+        $this->assertNotSame([], $sinCreados['por_persona']['resolvieron']);
+        // Con la muestra mínima en 1 ya no son «pocos datos».
+        Database::execute("INSERT INTO alertas_config (clave, valor) VALUES (?, '1')", [TicketsReporteService::CLAVE_MUESTRA]);
+        $this->assertFalse($this->personas('2026-11-01', '2026-11-04')['resolvieron'][0]['pocos_datos']);
+    }
+
+    public function testPendientesPorResponsableConCoResponsablesYSinResponsable(): void
+    {
+        $carla = $this->persona('Carla Tercera');
+        $inodoro = $this->nodo($this->hotel1, 'Pieza', 'Inodoro');
+        $asignar = static fn (int $ticket, int $usuario) => Database::execute('UPDATE tickets SET asignado_a = ? WHERE id = ?', [$usuario, $ticket]);
+
+        $t1 = $this->ticket($this->hotel1, $this->p101, $inodoro, '2026-11-10 08:00');           // 10 días
+        $asignar($t1, $this->bruno);
+        $t2 = $this->ticket($this->hotel1, $this->p102, $inodoro, '2026-11-18 23:30', 'en_progreso'); // 2 días (día de Chile)
+        $asignar($t2, $this->bruno);
+        Database::execute('INSERT INTO tickets_asignados (ticket_id, usuario_id, asignado_por) VALUES (?, ?, ?)', [$t2, $carla, $this->bruno]);
+        $this->ticket($this->hotel1, $this->p101, $inodoro, '2026-11-14 08:00');                  // sin responsable, 6 días
+        $this->ticket($this->hotel1, $this->p101, $inodoro, '2026-11-20 08:00');                  // sin responsable, 0 días
+        $resuelto = $this->ticket($this->hotel1, $this->p101, $inodoro, '2026-11-01 08:00', 'resuelto', '2026-11-02 08:00');
+        $asignar($resuelto, $carla);                                                               // con cierre: no cuenta
+        $enPrueba = $this->ticket($this->hotel1, $this->prueba, $inodoro, '2026-11-01 08:00');
+        $asignar($enPrueba, $carla);                                                               // PRUEBA: no cuenta
+        $otroHotel = $this->ticket($this->hotel2, $this->p201, null, '2026-11-15 08:00');
+        $asignar($otroHotel, $carla);                                                              // 5 días, hotel 2
+
+        // Foto de hoy: el período no importa.
+        $pp = $this->personas('2026-11-19', '2026-11-19');
+        $porNombre = array_column($pp['pendientes_por_responsable'], null, 'nombre');
+        $this->assertSame(['Bruno Resolutor', 'Carla Tercera'], array_keys($porNombre));
+        $this->assertSame([2, 6.0, 10], [$porNombre['Bruno Resolutor']['pendientes'], $porNombre['Bruno Resolutor']['dias_promedio'], $porNombre['Bruno Resolutor']['dias_maximo']]);
+        $this->assertSame([2, 3.5, 5], [$porNombre['Carla Tercera']['pendientes'], $porNombre['Carla Tercera']['dias_promedio'], $porNombre['Carla Tercera']['dias_maximo']]);
+        $this->assertSame(['pendientes' => 2, 'dias_promedio' => 3.0, 'dias_maximo' => 6], $pp['pendientes_sin_responsable']);
+        $this->assertSame(
+            $pp['pendientes_sin_responsable']['pendientes'],
+            $this->reporte('2026-11-19', '2026-11-19')['resumen']['pendientes_sin_responsable_hoy'],
+            '«Sin responsable» es la misma cifra del resumen'
+        );
+
+        // Con un hotel elegido, el pendiente del otro hotel no cuenta.
+        $hotel1 = array_column($this->personas('2026-11-19', '2026-11-19', '1_sur')['pendientes_por_responsable'], null, 'nombre');
+        $this->assertSame(1, $hotel1['Carla Tercera']['pendientes']);
+        // Nadie pendiente: la fila «Sin responsable» igual viene, en cero.
+        Database::execute("UPDATE tickets SET estado = 'cerrado'");
+        $vacio = $this->personas('2026-11-19', '2026-11-19');
+        $this->assertSame([], $vacio['pendientes_por_responsable']);
+        $this->assertSame(['pendientes' => 0, 'dias_promedio' => null, 'dias_maximo' => null], $vacio['pendientes_sin_responsable']);
     }
 }

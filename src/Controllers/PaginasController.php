@@ -495,6 +495,7 @@ final class PaginasController
             'titulo'  => 'Reportes · Operaciones',
             'puedeToallas' => $request->usuario->tienePermiso('reportes.ver'),
             'puedeTickets' => $request->usuario->tienePermiso('reportes.ver_tickets'),
+            'puedePersonas' => $request->usuario->tienePermiso('reportes.ver_tickets_personas'),
         ]);
     }
 

@@ -95,7 +95,11 @@ final class ReportesController
             return Response::error('SIN_PERMISO', 'No tienes permiso para ver los reportes de tickets.', 403);
         }
         [$desde, $hasta, $hotel] = $this->parsearFiltros($request);
-        return Response::ok((new TicketsReporteService())->reporte($desde, $hasta, $hotel, $this->clasificacion($request)));
+        // «Por persona» (R5 y R6) solo con su permiso: sin él el servicio ni la calcula (por_persona = null).
+        return Response::ok((new TicketsReporteService())->reporte(
+            $desde, $hasta, $hotel, $this->clasificacion($request),
+            conPersonas: $usuario->tienePermiso('reportes.ver_tickets_personas')
+        ));
     }
 
     /** GET /api/reportes/tickets/exportar?… — el mismo reporte en Excel, con la hoja «Datos» (una fila por ticket). */
@@ -107,7 +111,10 @@ final class ReportesController
         }
         [$desde, $hasta, $hotel] = $this->parsearFiltros($request);
         return ExcelExport::responderHojas(
-            (new TicketsReporteService())->hojasReporte($desde, $hasta, $hotel, $this->clasificacion($request)),
+            (new TicketsReporteService())->hojasReporte(
+                $desde, $hasta, $hotel, $this->clasificacion($request),
+                conPersonas: $usuario->tienePermiso('reportes.ver_tickets_personas')
+            ),
             "tickets_{$desde}_{$hasta}.xlsx"
         )->conHeader('Cache-Control', 'no-store');
     }

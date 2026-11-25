@@ -54,6 +54,7 @@ final class TicketsReporteService
     ];
     /** Formato fijo de Logger::audit (json_encode sin espacios): lo fija ReportesTicketsV729Test. */
     private const LIKE_SALIDA_DE_ABIERTO = '%"desde":"abierto"%';
+    private const LIKE_HASTA_RESUELTO = '%"hasta":"resuelto"%';
 
     /** @var array<int, array{0: string, 1: string, 2: string}> tipo_id → claves [lugar, dónde, qué pasó] */
     private array $caminos = [];
@@ -69,14 +70,16 @@ final class TicketsReporteService
     }
 
     /**
-     * El reporte completo de la pestaña (R1–R4, R7, R9 y R10; R8 es el preset «Mes calendario»).
+     * El reporte completo de la pestaña (R1–R4, R7, R9 y R10; R8 es el preset «Mes calendario»). «Por persona»
+     * (R5 y R6) solo se calcula con $conPersonas, que el controller saca de reportes.ver_tickets_personas; sin él
+     * `por_persona` es null y ningún nombre sale de aquí.
      *
      * @param array{lugar?: string, donde?: string, que_paso?: string} $clasif claves de la clasificación
      * @return array<string, mixed>
      */
-    public function reporte(string $desde, string $hasta, string $hotel = 'ambos', array $clasif = [], ?string $hoy = null): array
+    public function reporte(string $desde, string $hasta, string $hotel = 'ambos', array $clasif = [], ?string $hoy = null, bool $conPersonas = false): array
     {
-        return $this->armar($desde, $hasta, $hotel, $clasif, $hoy)[0];
+        return $this->armar($desde, $hasta, $hotel, $clasif, $hoy, $conPersonas)[0];
     }
 
     /**
@@ -85,7 +88,7 @@ final class TicketsReporteService
      * @param array{lugar?: string, donde?: string, que_paso?: string} $clasif
      * @return array{0: array<string, mixed>, 1: list<array<string, mixed>>}
      */
-    private function armar(string $desde, string $hasta, string $hotel, array $clasif, ?string $hoy): array
+    private function armar(string $desde, string $hasta, string $hotel, array $clasif, ?string $hoy, bool $conPersonas = false): array
     {
         $hoy ??= date('Y-m-d');
         // El período termina hoy: días que no pasan bajarían los tickets por día (R9) y dibujarían ceros (R7).
@@ -136,19 +139,21 @@ final class TicketsReporteService
             'por_dia' => $this->porDia($tickets, $hoteles, $desde, $hasta),
             'comparativo' => $this->comparativo($tickets, $desde, $hasta, $hoy, $hotelId, $filtro, $config),
             'por_pieza' => $this->porPieza($tickets, $hoy, $hotelId, $filtro, $config['min_muestra']),
+            'por_persona' => $conPersonas ? $this->porPersona($tickets, $ini, $fin, $hotelId, $filtro, $hoy, $config['min_muestra']) : null,
         ], $tickets];
     }
 
     /**
-     * Las hojas del Excel (sin las de personas, que van con su permiso). «Datos» tiene una fila por ticket, sin
-     * título, descripción ni nombres de personas, y una columna por nivel de la clasificación.
+     * Las hojas del Excel. «Quién reporta» y «Por persona» van solo con $conPersonas (reportes.ver_tickets_personas).
+     * «Datos» tiene una fila por ticket, sin título, descripción ni nombres de personas, y una columna por nivel de
+     * la clasificación.
      *
      * @param array{lugar?: string, donde?: string, que_paso?: string} $clasif
      * @return array<string, list<list<string|int|float|null>>>
      */
-    public function hojasReporte(string $desde, string $hasta, string $hotel = 'ambos', array $clasif = [], ?string $hoy = null): array
+    public function hojasReporte(string $desde, string $hasta, string $hotel = 'ambos', array $clasif = [], ?string $hoy = null, bool $conPersonas = false): array
     {
-        [$rep, $tickets] = $this->armar($desde, $hasta, $hotel, $clasif, $hoy);
+        [$rep, $tickets] = $this->armar($desde, $hasta, $hotel, $clasif, $hoy, $conPersonas);
         $fecha = static fn (?string $iso): string => $iso === null ? '' : implode('/', array_reverse(explode('-', $iso)));
         $hotelNombre = [];
         foreach ($this->hoteles() as $h) {
@@ -284,15 +289,43 @@ final class TicketsReporteService
             ];
         }
 
-        return [
+        $hojas = [
             'Resumen' => $resumen,
             'Por lugar' => $lugares,
             'Hotel x lugar' => $matriz,
             'Por día' => $dias,
             'Comparativo' => $comparativo,
             'Por pieza o área' => $piezas,
-            'Datos' => $datos,
         ];
+
+        // Por persona (R5 y R6): solo con el permiso; «Datos» sigue sin nombres.
+        $pp = $rep['por_persona'];
+        if ($pp !== null) {
+            $quien = [['Persona', 'Tickets reportados', '% del total']];
+            foreach ($pp['quien_reporta'] as $q) {
+                $quien[] = [$q['nombre'], $q['creados'], $q['pct']];
+            }
+            $persona = [
+                ['Quién marcó resuelto (por la fecha en que lo marcó; solo tickets que hoy tienen cierre)'],
+                ['Persona', 'Resueltos', 'Horas prom. desde la creación', 'Horas máx. desde la creación', 'Pocos datos'],
+            ];
+            foreach ($pp['resolvieron'] as $r) {
+                $persona[] = [$r['nombre'], $r['resueltos'], $r['horas_promedio'], $r['horas_maximo'], $r['pocos_datos'] ? 'Sí' : 'No'];
+            }
+            $persona[] = ['Cerrados sin marcar resuelto', $pp['cerrados_sin_resolver']];
+            $persona[] = [];
+            $persona[] = ['Pendientes por responsable (hoy, sin período; un ticket con dos responsables cuenta para los dos)'];
+            $persona[] = ['Persona', 'Pendientes', 'Días prom. desde la creación', 'Días del más antiguo'];
+            foreach ($pp['pendientes_por_responsable'] as $r) {
+                $persona[] = [$r['nombre'], $r['pendientes'], $r['dias_promedio'], $r['dias_maximo']];
+            }
+            $sr = $pp['pendientes_sin_responsable'];
+            $persona[] = ['Sin responsable', $sr['pendientes'], $sr['dias_promedio'], $sr['dias_maximo']];
+            $hojas['Quién reporta'] = $quien;
+            $hojas['Por persona'] = $persona;
+        }
+        $hojas['Datos'] = $datos;
+        return $hojas;
     }
 
     /**
@@ -369,7 +402,7 @@ final class TicketsReporteService
                             WHEN a.primera_salida IS NULL OR a.primer_comentario < a.primera_salida THEN a.primer_comentario
                             ELSE a.primera_salida END AS respuesta_at
                   FROM (
-                    SELECT t.id, t.hotel_id, t.habitacion_id, t.tipo_id, t.estado, t.prioridad, t.created_at,
+                    SELECT t.id, t.hotel_id, t.habitacion_id, t.tipo_id, t.estado, t.prioridad, t.created_at, t.levantado_por,
                            hab.numero AS habitacion_numero, hab.es_espacio_comun,
                            CASE WHEN t.estado IN ({$conCierre}) THEN t.resuelto_at ELSE NULL END AS cierre_at,
                            (SELECT MIN(c.created_at) FROM #__tickets_comentarios c
@@ -402,6 +435,7 @@ final class TicketsReporteService
                 'es_area' => (int) ($f['es_espacio_comun'] ?? 0) === 1,
                 'estado' => $estado,
                 'prioridad' => (string) $f['prioridad'],
+                'levantado_por' => (int) $f['levantado_por'],
                 'created_at' => $creado,
                 'fecha' => Fechas::fechaLocalDeUtc($creado),
                 'hora' => Fechas::horaMinutoLocalDeUtc($creado),
@@ -1042,6 +1076,165 @@ final class TicketsReporteService
             'sin_pieza' => $sinPiezaFilas,
             'ultimos_30' => ['desde' => $desde30, 'hasta' => $hoy],
         ];
+    }
+
+    // ───────────────────────────── Por persona ─────────────────────────────
+
+    /**
+     * R5 y R6 (dec. 2–4 y P2). Solo se llama con reportes.ver_tickets_personas.
+     *   - R5 «Quién reporta»: los tickets del período por quien los levantó, de mayor a menor.
+     *   - R6-A «Quién marcó resuelto»: por ticket, el «resuelto» VIGENTE del audit: el último, y sin una reapertura
+     *     después (quien lo resuelve de nuevo tras reabrirlo se lleva el crédito; si tras reabrirlo se cerró directo,
+     *     no es de nadie). Entra por la fecha de ese evento y solo si HOY tiene cierre. Horas desde la creación.
+     *     Sin usuario = «Sistema». Aparte, los cerrados en el período (por resuelto_at) sin un «resuelto» vigente.
+     *   - R6-B «Pendientes por responsable»: foto de hoy, sin período. Responsable = asignado_a o una fila de
+     *     tickets_asignados (un co-responsable también cuenta). «Sin responsable» va aparte y es la misma cifra
+     *     de R1. Días = días de Chile desde la creación hasta hoy.
+     * El hotel, la clasificación y la exclusión de la PRUEBA rigen en las tres.
+     *
+     * @param list<array<string, mixed>> $tickets
+     * @param array{lugar: ?string, donde: ?string, que_paso: ?string} $filtro
+     * @return array<string, mixed>
+     */
+    private function porPersona(array $tickets, string $ini, string $fin, ?int $hotelId, array $filtro, string $hoy, int $minMuestra): array
+    {
+        $base = ' LEFT JOIN #__habitaciones hab ON hab.id = t.habitacion_id
+                  WHERE (hab.id IS NULL OR ' . HabitacionesPrueba::sqlSinPrueba('hab') . ')'
+            . ($hotelId !== null ? ' AND t.hotel_id = ?' : '');
+        $paramHotel = $hotelId !== null ? [$hotelId] : [];
+        $conCierre = "'" . implode("', '", Ticket::ESTADOS_CON_CIERRE) . "'";
+        $pendientes = "'" . implode("', '", Ticket::ESTADOS_PENDIENTES) . "'";
+        // Un «resuelto» es vigente si después no hubo otro «resuelto» ni una vuelta a pendiente (reapertura).
+        $despues = array_map(static fn (string $e): string => '%"hasta":"' . $e . '"%', array_merge([Ticket::ESTADO_RESUELTO], Ticket::ESTADOS_PENDIENTES));
+        $resueltoVigente = static fn (string $al, string $al2): string => "{$al}.entidad = 'ticket' AND {$al}.accion = 'ticket.cambiar_estado' AND {$al}.detalles_json LIKE ?
+                AND NOT EXISTS (SELECT 1 FROM #__audit_log {$al2}
+                                 WHERE {$al2}.entidad = 'ticket' AND {$al2}.entidad_id = {$al}.entidad_id AND {$al2}.id > {$al}.id
+                                   AND {$al2}.accion = 'ticket.cambiar_estado'
+                                   AND (" . implode(' OR ', array_fill(0, count($despues), "{$al2}.detalles_json LIKE ?")) . '))';
+        $paramVigente = array_merge([self::LIKE_HASTA_RESUELTO], $despues);
+        $coincide = fn (mixed $tipoId): bool => $this->coincide($this->camino($tipoId === null ? null : (int) $tipoId), $filtro);
+
+        // R5
+        $creados = [];
+        foreach ($tickets as $t) {
+            $creados[$t['levantado_por']] = ($creados[$t['levantado_por']] ?? 0) + 1;
+        }
+
+        // R6-A
+        $resueltos = [];
+        foreach (Database::fetchAll(
+            'SELECT al.usuario_id, t.tipo_id, ' . Database::diffMinutosSql('t.created_at', 'al.created_at') . ' AS minutos
+               FROM #__audit_log al
+               JOIN #__tickets t ON t.id = al.entidad_id'
+            . $base . ' AND ' . $resueltoVigente('al', 'al2') . " AND al.created_at >= ? AND al.created_at < ?
+                AND t.estado IN ({$conCierre})",
+            array_merge($paramHotel, $paramVigente, [$ini, $fin])
+        ) as $f) {
+            if ($coincide($f['tipo_id'])) {
+                $resueltos[$f['usuario_id'] === null ? 0 : (int) $f['usuario_id']][] = max(0.0, (float) $f['minutos'] / 60);
+            }
+        }
+        $cerradosSinResolver = 0;
+        foreach (Database::fetchAll(
+            'SELECT t.tipo_id FROM #__tickets t' . $base . ' AND t.estado = ? AND t.resuelto_at >= ? AND t.resuelto_at < ?
+                AND NOT EXISTS (SELECT 1 FROM #__audit_log al WHERE al.entidad_id = t.id AND ' . $resueltoVigente('al', 'al2') . ')',
+            array_merge($paramHotel, [Ticket::ESTADO_CERRADO, $ini, $fin], $paramVigente)
+        ) as $f) {
+            $cerradosSinResolver += $coincide($f['tipo_id']) ? 1 : 0;
+        }
+
+        // R6-B
+        $hoyMedioDia = new \DateTimeImmutable($hoy . ' 12:00:00');
+        $abiertos = [];
+        foreach (Database::fetchAll(
+            'SELECT t.id, t.tipo_id, t.created_at, t.asignado_a FROM #__tickets t' . $base . " AND t.estado IN ({$pendientes})",
+            $paramHotel
+        ) as $f) {
+            if ($coincide($f['tipo_id'])) {
+                $creado = new \DateTimeImmutable(Fechas::fechaLocalDeUtc((string) $f['created_at']) . ' 12:00:00');
+                $abiertos[(int) $f['id']] = [
+                    'dias' => max(0, (int) $creado->diff($hoyMedioDia)->format('%r%a')),
+                    'responsables' => $f['asignado_a'] === null ? [] : [(int) $f['asignado_a'] => true],
+                ];
+            }
+        }
+        foreach (Database::fetchAll(
+            "SELECT ta.ticket_id, ta.usuario_id FROM #__tickets_asignados ta
+               JOIN #__tickets t ON t.id = ta.ticket_id
+              WHERE t.estado IN ({$pendientes})"
+        ) as $f) {
+            if (isset($abiertos[(int) $f['ticket_id']])) {
+                $abiertos[(int) $f['ticket_id']]['responsables'][(int) $f['usuario_id']] = true;
+            }
+        }
+        $porResponsable = [];
+        $sinResponsable = [];
+        foreach ($abiertos as $a) {
+            if ($a['responsables'] === []) {
+                $sinResponsable[] = $a['dias'];
+            }
+            foreach (array_keys($a['responsables']) as $u) {
+                $porResponsable[$u][] = $a['dias'];
+            }
+        }
+
+        $nombres = $this->nombresUsuarios(array_merge(array_keys($creados), array_keys($resueltos), array_keys($porResponsable)));
+        $nombre = static fn (int $id): string => $id === 0 ? 'Sistema' : ($nombres[$id] ?? '(usuario borrado)');
+        // De mayor a menor; a igual cifra, por nombre.
+        $ordenar = static function (array $filas, string $campo): array {
+            usort($filas, static fn (array $a, array $b): int => [$b[$campo], self::clave($a['nombre'])] <=> [$a[$campo], self::clave($b['nombre'])]);
+            return $filas;
+        };
+        $resumenDias = static fn (array $lista): array => [
+            'pendientes' => count($lista),
+            'dias_promedio' => $lista === [] ? null : round(array_sum($lista) / count($lista), 1),
+            'dias_maximo' => $lista === [] ? null : max($lista),
+        ];
+
+        $quien = [];
+        foreach ($creados as $id => $n) {
+            $quien[] = ['usuario_id' => $id, 'nombre' => $nombre($id), 'creados' => $n, 'pct' => ReportesService::pct($n, count($tickets))];
+        }
+        $resolvieron = [];
+        foreach ($resueltos as $id => $horas) {
+            $resolvieron[] = [
+                'usuario_id' => $id === 0 ? null : $id, 'nombre' => $nombre($id), 'resueltos' => count($horas),
+                'horas_promedio' => round(array_sum($horas) / count($horas), 1), 'horas_maximo' => round(max($horas), 1),
+                'pocos_datos' => count($horas) < $minMuestra,
+            ];
+        }
+        $responsables = [];
+        foreach ($porResponsable as $id => $lista) {
+            $responsables[] = ['usuario_id' => $id, 'nombre' => $nombre($id)] + $resumenDias($lista);
+        }
+
+        return [
+            'quien_reporta' => $ordenar($quien, 'creados'),
+            'resolvieron' => $ordenar($resolvieron, 'resueltos'),
+            'cerrados_sin_resolver' => $cerradosSinResolver,
+            'pendientes_por_responsable' => $ordenar($responsables, 'pendientes'),
+            'pendientes_sin_responsable' => $resumenDias($sinResponsable),
+        ];
+    }
+
+    /**
+     * @param list<int> $ids
+     * @return array<int, string>
+     */
+    private function nombresUsuarios(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter($ids, static fn (int $id): bool => $id > 0)));
+        if ($ids === []) {
+            return [];
+        }
+        $nombres = [];
+        foreach (Database::fetchAll(
+            'SELECT id, nombre FROM #__usuarios WHERE id IN (' . implode(', ', array_fill(0, count($ids), '?')) . ')',
+            $ids
+        ) as $f) {
+            $nombres[(int) $f['id']] = (string) $f['nombre'];
+        }
+        return $nombres;
     }
 
     /** @return list<string> los días de Chile del rango, ambos inclusive */
