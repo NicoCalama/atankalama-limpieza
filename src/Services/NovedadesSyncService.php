@@ -52,7 +52,6 @@ final class NovedadesSyncService
 
     public function __construct(
         private readonly HotelService $hoteles = new HotelService(),
-        private readonly HabitacionService $habitaciones = new HabitacionService(),
     ) {
     }
 
@@ -181,6 +180,16 @@ final class NovedadesSyncService
         return $payload;
     }
 
+    /**
+     * El texto de la novedad de creación. v7.29: el título ya dice el hotel, la pieza o el área y el
+     * problema (dec. 21), así que sale la línea «Habitación: N» (que decía «Habitación: Piscina» para un
+     * área).
+     */
+    public static function detalle(Ticket $ticket): string
+    {
+        return "[Ticket Limpieza #{$ticket->id}] {$ticket->titulo}\n\n{$ticket->descripcion}";
+    }
+
     /** @return array<string, string> */
     private function armarPayload(Ticket $ticket, int $recepcionistaId): array
     {
@@ -189,13 +198,7 @@ final class NovedadesSyncService
             ? (self::HOTEL_A_NOMBRE[$hotel->codigo] ?? $hotel->nombre)
             : 'Atankalama';
 
-        $detalle = "[Ticket Limpieza #{$ticket->id}] {$ticket->titulo}\n\n{$ticket->descripcion}";
-        if ($ticket->habitacionId !== null) {
-            $habitacion = $this->habitaciones->obtener($ticket->habitacionId);
-            if ($habitacion !== null) {
-                $detalle .= "\n\nHabitación: {$habitacion->numero}";
-            }
-        }
+        $detalle = self::detalle($ticket);
 
         return [
             'origen' => 'limpieza',

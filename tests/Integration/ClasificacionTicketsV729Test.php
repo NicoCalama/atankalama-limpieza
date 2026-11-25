@@ -43,6 +43,7 @@ final class ClasificacionTicketsV729Test extends TestCase
         'PADRE_INVALIDO' => 400, 'HOTEL_INVALIDO' => 400, 'NIVEL_MAXIMO' => 400, 'OTRO_EN_QUE_PASO' => 400,
         'NOMBRE_INVALIDO' => 400, 'OPCION_DUPLICADA' => 409, 'LUGAR_FIJO' => 409, 'ORDEN_DESACTUALIZADO' => 409,
         'OPCION_NO_ENCONTRADA' => 404, 'ULTIMA_OPCION_ACTIVA' => 409,
+        'OPCION_REQUERIDA' => 400, 'OPCION_INVALIDA' => 400, 'NIVEL_INCOMPLETO' => 400,
     ];
 
     private function esperarError(string $codigo, callable $fn): void
@@ -321,6 +322,48 @@ final class ClasificacionTicketsV729Test extends TestCase
     {
         $this->expectException(\LogicException::class);
         $this->svc->listar('ticket_tipo');
+    }
+
+    public function testOpcionActivaDelArbolLanzaLogicException(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->svc->opcionActiva('ticket_tipo', TestDatabase::nodoId($this->hotelA, 'Pieza', 'Inodoro'));
+    }
+
+    // ── clasificacion() (bloque C) ────────────────────────────────────────────
+
+    public function testClasificacionAceptaDondeYQuePasoDelHotel(): void
+    {
+        $inodoro = TestDatabase::nodoId($this->hotelA, 'Pieza', 'Inodoro');
+        $fuga = TestDatabase::nodoId($this->hotelA, 'Pieza', 'Inodoro', 'Fuga de agua');
+        $pieza = TestDatabase::nodoId($this->hotelA, 'Pieza');
+        $this->assertSame([
+            'pide' => 'pieza',
+            'lugar' => ['id' => $pieza, 'nombre' => 'Pieza'],
+            'donde' => ['id' => $inodoro, 'nombre' => 'Inodoro'],
+            'que_paso' => ['id' => $fuga, 'nombre' => 'Fuga de agua'],
+        ], $this->svc->clasificacion($this->hotelA, $fuga));
+        $this->assertNull($this->svc->clasificacion($this->hotelA, $inodoro)['que_paso'], 'Qué pasó es opcional');
+        $this->assertNull($this->svc->clasificacion($this->hotelA, TestDatabase::nodoId($this->hotelA, 'Recepción', 'Otro'))['pide']);
+    }
+
+    public function testClasificacionRechazaLoQueNoSeVeAlReportar(): void
+    {
+        $this->esperarError('OPCION_REQUERIDA', fn() => $this->svc->clasificacion($this->hotelA, null));
+        $this->esperarError('NIVEL_INCOMPLETO', fn() => $this->svc->clasificacion($this->hotelA, TestDatabase::nodoId($this->hotelA, 'Pieza')));
+        $this->esperarError('OPCION_INVALIDA', fn() => $this->svc->clasificacion($this->hotelA, TestDatabase::nodoId($this->hotelB, 'Pieza', 'Inodoro')));
+        $cama = TestDatabase::nodoId($this->hotelA, 'Pieza', 'Cama');
+        $this->svc->actualizar('ticket_tipo', $cama, ['activo' => false], $this->admin);
+        $this->esperarError('OPCION_INVALIDA', fn() => $this->svc->clasificacion($this->hotelA, $cama));
+        $this->esperarError('OPCION_INVALIDA', fn() => $this->svc->clasificacion($this->hotelA, TestDatabase::nodoId($this->hotelA, 'Pieza', 'Cama', 'Rota o suelta')));
+        Database::execute("INSERT INTO listas_opciones (lista, nombre, orden) VALUES ('ticket_tipo', 'Opción vieja', 1)");
+        $vieja = Database::lastInsertId();
+        foreach (\Atankalama\Limpieza\Support\SemillaClasificacion::sentenciasAnterior() as $sql) {
+            Database::execute($sql);
+        }
+        $this->esperarError('OPCION_INVALIDA', fn() => $this->svc->clasificacion($this->hotelA, $vieja));
+        $this->esperarError('OPCION_INVALIDA', fn() => $this->svc->clasificacion(0, $vieja));
+        $this->esperarError('OPCION_INVALIDA', fn() => $this->svc->clasificacion($this->hotelA, TestDatabase::opcionId('saltar', 'Otro')));
     }
 
     // ── Controlador ──────────────────────────────────────────────────────────

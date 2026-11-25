@@ -486,6 +486,11 @@ final class Kernel
             $authCheck,
             new PermissionCheck('tickets.ver_todos'),
         ]);
+        // v7.29: hoteles, piezas y áreas para reportar (también ANTES de {id}).
+        $router->get('/api/tickets/para-reportar', [$tickets, 'paraReportar'], [
+            $authCheck,
+            new PermissionCheck('tickets.crear'),
+        ]);
         $router->get('/api/tickets/{id}', [$tickets, 'obtener'], [$authCheck]);
         $router->post('/api/tickets', [$tickets, 'crear'], [
             $authCheck,

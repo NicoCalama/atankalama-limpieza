@@ -190,15 +190,28 @@ include_once __DIR__ . '/componentes/camara-fotos.php';
                                             <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" :class="claseEsperaPunto(t)"></span>
                                             <span x-text="esperaTexto(t)"></span>
                                         </span>
-                                        <template x-if="t.habitacion_numero">
+                                        <!-- v7.29: el título de un ticket nuevo ya dice el hotel y la pieza o el área;
+                                             los de antes conservan esta línea. Íconos como SVG en línea (ver arriba). -->
+                                        <template x-if="!t.titulo_con_lugar && t.habitacion_numero">
                                             <span class="text-xs text-gray-500 dark:text-gray-400 inline-flex items-center gap-1">
-                                                <i data-lucide="bed" class="w-3 h-3"></i>
+                                                <template x-if="!t.habitacion_es_area">
+                                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                                         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Pieza">
+                                                        <path d="M2 4v16"></path><path d="M2 8h18a2 2 0 0 1 2 2v10"></path><path d="M2 17h20"></path><path d="M6 8v9"></path>
+                                                    </svg>
+                                                </template>
+                                                <template x-if="t.habitacion_es_area">
+                                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                                         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Área común">
+                                                        <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path><circle cx="12" cy="10" r="3"></circle>
+                                                    </svg>
+                                                </template>
                                                 <span x-text="t.habitacion_numero"></span>
                                             </span>
                                         </template>
-                                        <span class="text-xs text-gray-500 dark:text-gray-400" x-text="nombreHotelCorto(t.hotel_codigo)"></span>
+                                        <span x-show="!t.titulo_con_lugar" class="text-xs text-gray-500 dark:text-gray-400" x-text="t.hotel_nombre"></span>
                                     </div>
-                                    <p class="font-semibold text-gray-900 dark:text-gray-100 truncate" x-text="t.titulo"></p>
+                                    <p class="font-semibold text-gray-900 dark:text-gray-100 line-clamp-2 break-words" x-text="t.titulo"></p>
                                     <p x-show="comentarioDe(t)" class="text-sm text-gray-600 dark:text-gray-400 line-clamp-2 mt-0.5 break-words" x-text="comentarioDe(t)"></p>
                                     <p class="text-xs text-gray-500 dark:text-gray-500 mt-1">
                                         <span x-text="'Por ' + (t.levantado_por_nombre || 'usuario')"></span>
@@ -231,7 +244,7 @@ include_once __DIR__ . '/componentes/camara-fotos.php';
                                     <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap">Prioridad</th>
                                     <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap">Estado</th>
                                     <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400">Ticket</th>
-                                    <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap">Hotel / Hab.</th>
+                                    <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap">Hotel / Pieza o área</th>
                                     <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap">Espera</th>
                                     <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap">Asignado a</th>
                                     <th class="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 whitespace-nowrap">Reportado</th>
@@ -254,13 +267,19 @@ include_once __DIR__ . '/componentes/camara-fotos.php';
                                                   x-text="etiquetaEstado(t.estado)"></span>
                                         </td>
                                         <td class="px-4 py-3 max-w-xs">
-                                            <p class="font-semibold text-gray-900 dark:text-gray-100 truncate" x-text="t.titulo"></p>
+                                            <!-- v7.29: el título dice dónde fue y qué pasó; en dos líneas no se corta lo último -->
+                                            <p class="font-semibold text-gray-900 dark:text-gray-100 line-clamp-2 break-words" x-text="t.titulo" :title="t.titulo"></p>
                                             <p x-show="comentarioDe(t)" class="text-xs text-gray-500 dark:text-gray-400 truncate" x-text="comentarioDe(t)" :title="comentarioDe(t)"></p>
                                         </td>
+                                        <!-- v7.29: en los tickets nuevos el título ya lo dice -->
                                         <td class="px-4 py-3 whitespace-nowrap text-gray-600 dark:text-gray-400">
-                                            <span x-text="nombreHotelCorto(t.hotel_codigo)"></span>
-                                            <template x-if="t.habitacion_numero">
-                                                <span> · <span x-text="t.habitacion_numero"></span></span>
+                                            <template x-if="!t.titulo_con_lugar">
+                                                <span>
+                                                    <span x-text="t.hotel_nombre"></span>
+                                                    <template x-if="t.habitacion_numero">
+                                                        <span> · <span x-text="t.habitacion_numero"></span></span>
+                                                    </template>
+                                                </span>
                                             </template>
                                         </td>
                                         <td class="px-4 py-3 whitespace-nowrap">
@@ -336,8 +355,8 @@ include_once __DIR__ . '/componentes/camara-fotos.php';
                             </div>
                             <template x-if="detalle.ticket.habitacion_numero">
                                 <div>
-                                    <p class="text-xs uppercase text-gray-500 dark:text-gray-400 tracking-wide mb-1">Habitación</p>
-                                    <p class="text-gray-900 dark:text-gray-100" x-text="detalle.ticket.habitacion_numero + ' · ' + nombreHotelCorto(detalle.ticket.hotel_codigo)"></p>
+                                    <p class="text-xs uppercase text-gray-500 dark:text-gray-400 tracking-wide mb-1" x-text="detalle.ticket.habitacion_es_area ? 'Área común' : 'Pieza'"></p>
+                                    <p class="text-gray-900 dark:text-gray-100" x-text="detalle.ticket.habitacion_numero + ' · ' + (detalle.ticket.hotel_nombre || '')"></p>
                                 </div>
                             </template>
                             <template x-if="(detalle.ticket.responsables && detalle.ticket.responsables.length > 0) || detalle.ticket.asignado_a">

@@ -378,7 +378,7 @@ final class Tours
                     // ── 4. Avisar una avería sin abandonar la limpieza. ──
                     [
                         'id'        => 'reportar',
-                        'v'         => 1,
+                        'v'         => 2,
                         'titulo'    => 'Reportar un problema',
                         'pregunta'  => '¿Cómo aviso una avería de la pieza?',
                         'capacidad' => 'tickets.crear',
@@ -387,7 +387,7 @@ final class Tours
                             [
                                 'sel'    => '[data-tour="hab.reportar"]',
                                 'titulo' => 'Deja constancia de la avería',
-                                'texto'  => 'Con «Reportar un problema» avisas una avería de esta pieza (algo roto, algo que falta). Puedes sumar un comentario y fotos para que mantención llegue con lo necesario.',
+                                'texto'  => 'Con «Reportar un problema» el hotel y esta pieza (o esta área) ya vienen puestos: eliges dónde fue y, si quieres, qué pasó. Puedes sumar un comentario y hasta 3 fotos.',
                             ],
                         ],
                     ],
@@ -709,7 +709,7 @@ final class Tours
                     // ── 1. Reportar. ──
                     [
                         'id'        => 'reportar',
-                        'v'         => 1,
+                        'v'         => 2,
                         'titulo'    => 'Reportar un problema',
                         'pregunta'  => '¿Cómo aviso una avería?',
                         'capacidad' => 'tickets.crear',
@@ -718,7 +718,7 @@ final class Tours
                             [
                                 'sel'    => '[data-tour="tk.nuevo"]',
                                 'titulo' => 'Deja constancia de la avería',
-                                'texto'  => 'Con «Nuevo» reportas un problema de mantención (una avería, algo roto). Puedes sumar un comentario y hasta 3 fotos para que sepan qué llevar.',
+                                'texto'  => 'Con «Nuevo» eliges el hotel, el lugar (una pieza, un área común u otro), dónde fue y, si quieres, qué pasó. Puedes sumar un comentario y hasta 3 fotos.',
                             ],
                         ],
                     ],
@@ -793,7 +793,7 @@ final class Tours
                     // ── 1. Reportar una avería. ──
                     [
                         'id'        => 'reportar',
-                        'v'         => 1,
+                        'v'         => 2,
                         'titulo'    => 'Reportar un problema',
                         'pregunta'  => '¿Cómo aviso una avería?',
                         'capacidad' => 'tickets.crear',
@@ -802,7 +802,7 @@ final class Tours
                             [
                                 'sel'    => '[data-tour="tk.nuevo"]',
                                 'titulo' => 'Deja constancia de la avería',
-                                'texto'  => 'Con «Nuevo» reportas un problema de mantención (algo roto, algo que falta). Puedes sumar un comentario y hasta 3 fotos para que sepan qué llevar.',
+                                'texto'  => 'Con «Nuevo» eliges el hotel, el lugar (una pieza, un área común u otro), dónde fue y, si quieres, qué pasó. Puedes sumar un comentario y hasta 3 fotos.',
                             ],
                         ],
                     ],
@@ -1034,7 +1034,7 @@ final class Tours
                     // ── 3. Reportar un problema. Solo si puede crear tickets. ──
                     [
                         'id'        => 'reportar',
-                        'v'         => 1,
+                        'v'         => 2,
                         'titulo'    => 'Reportar un problema',
                         'pregunta'  => '¿Cómo aviso una avería?',
                         'capacidad' => 'tickets.crear',
@@ -1043,7 +1043,7 @@ final class Tours
                             [
                                 'sel'    => '[data-tour="htr.reportar"]',
                                 'titulo' => 'Algo roto o que falta',
-                                'texto'  => 'Si algo está roto o necesita mantención, toca «Reportar un problema». Se crea un ticket para que lo revisen.',
+                                'texto'  => 'Toca «Reportar un problema»: viene puesta tu pieza en curso (o la próxima) y eliges dónde fue y, si quieres, qué pasó. Si fue en otra pieza, la cambias arriba.',
                             ],
                         ],
                     ],

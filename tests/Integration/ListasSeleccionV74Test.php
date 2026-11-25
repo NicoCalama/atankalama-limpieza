@@ -96,18 +96,19 @@ final class ListasSeleccionV74Test extends TestCase
     {
         $ctrl = new TicketsController();
 
-        $escrito = $ctrl->crear($this->req(['hotel_id' => $this->hotel, 'titulo' => 'Fuga', 'descripcion' => 'gotea la ducha']));
+        $escrito = $ctrl->crear($this->req(['formulario' => 'v729', 'hotel_id' => $this->hotel, 'titulo' => 'Fuga', 'descripcion' => 'gotea la ducha']));
         $this->assertSame(400, $escrito->status);
         $this->assertSame('OPCION_REQUERIDA', $this->codigo($escrito));
 
-        // v7.29: el tipo es un nodo de la clasificación del hotel (Pieza › Dónde › Qué pasó).
+        // v7.29: el tipo es un nodo de la clasificación del hotel (Pieza › Dónde › Qué pasó) y el título dice
+        // dónde fue, de lo grande a lo chico.
         TestDatabase::sembrarClasificacion();
         $tipo = TestDatabase::nodoId($this->hotel, 'Pieza', 'Ducha o tina', 'Fuga de agua');
-        $ok = $ctrl->crear($this->req(['hotel_id' => $this->hotel, 'habitacion_id' => $this->hab, 'tipo_id' => $tipo]));
+        $ok = $ctrl->crear($this->req(['formulario' => 'v729', 'hotel_id' => $this->hotel, 'habitacion_id' => $this->hab, 'tipo_id' => $tipo]));
         $this->assertSame(201, $ok->status);
         $ticket = $this->json($ok)['data']['ticket'];
-        $this->assertSame('Fuga de agua', $ticket['titulo']);
-        $this->assertSame('Fuga de agua', $ticket['descripcion']);
+        $this->assertSame('1 Sur · Pieza 101 · Ducha o tina · Fuga de agua', $ticket['titulo']);
+        $this->assertSame('1 Sur · Pieza 101 · Ducha o tina · Fuga de agua', $ticket['descripcion']);
         $this->assertSame($tipo, (int) Database::fetchColumn('SELECT tipo_id FROM tickets WHERE id = ?', [$ticket['id']]));
     }
 

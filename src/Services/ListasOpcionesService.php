@@ -177,6 +177,42 @@ final class ListasOpcionesService
     }
 
     /**
+     * v7.29: la clasificación elegida al reportar, validada contra la lista del hotel. Sirven el nivel 2
+     * (Dónde) y el 3 (Qué pasó), porque Qué pasó es opcional (dec. 13). Lo que no se ve al reportar
+     * (inexistente, de otro hotel, de «Clasificación anterior», apagado o con algo apagado arriba) da
+     * OPCION_INVALIDA; solo el Lugar, NIVEL_INCOMPLETO.
+     *
+     * @return array{pide: ?string, lugar: array{id: int, nombre: string}, donde: array{id: int, nombre: string},
+     *     que_paso: array{id: int, nombre: string}|null}
+     */
+    public function clasificacion(int $hotelId, ?int $id): array
+    {
+        if ($id === null || $id <= 0) {
+            throw new ListasOpcionesException('OPCION_REQUERIDA', 'Elige dónde fue el problema. Si no ves las opciones, recarga la página.', 400);
+        }
+        $porId = array_column($this->nodos($hotelId), null, 'id');
+        $nodo = $porId[$id] ?? null;
+        if ($nodo === null || !$nodo['activo_rama'] || $hotelId <= 0) {
+            throw new ListasOpcionesException(
+                'OPCION_INVALIDA',
+                'Esa opción ya no está disponible. Recarga la página y elige otra.',
+                400
+            );
+        }
+        if ($nodo['nivel'] === 1) {
+            throw new ListasOpcionesException('NIVEL_INCOMPLETO', 'Falta elegir dónde fue. Recarga y elige de nuevo.', 400);
+        }
+        $donde = $nodo['nivel'] === 2 ? $nodo : $porId[$nodo['padre_id']];
+        $lugar = $porId[$donde['padre_id']];
+        return [
+            'pide' => $lugar['pide'],
+            'lugar' => ['id' => $lugar['id'], 'nombre' => $lugar['nombre']],
+            'donde' => ['id' => $donde['id'], 'nombre' => $donde['nombre']],
+            'que_paso' => $nodo['nivel'] === 3 ? ['id' => $nodo['id'], 'nombre' => $nodo['nombre']] : null,
+        ];
+    }
+
+    /**
      * Cuántas opciones activas y en total tiene cada lista (tarjetas de Ajustes). La clasificación de
      * tickets cuenta solo las listas de los hoteles (no «Clasificación anterior») y suma cuántos lugares
      * activos tiene cada hotel activo: el editor saca de acá los hoteles para elegir.
@@ -376,6 +412,9 @@ final class ListasOpcionesService
      */
     public function opcionActiva(string $lista, ?int $id): array
     {
+        if ($this->esArbol($lista)) {
+            throw new \LogicException('La clasificación de tickets se valida con clasificacion(), por hotel.');
+        }
         $fila = ($id === null || $id <= 0) ? null : $this->buscar($lista, $id);
         if ($fila === null || !$fila['activo']) {
             throw new ListasOpcionesException(

@@ -8,6 +8,7 @@ use Atankalama\Limpieza\Core\Database;
 use Atankalama\Limpieza\Models\Ticket;
 use Atankalama\Limpieza\Services\AvisoMantencionService;
 use Atankalama\Limpieza\Services\SupervisoresService;
+use Atankalama\Limpieza\Services\TicketException;
 use Atankalama\Limpieza\Services\TicketService;
 use Atankalama\Limpieza\Services\UsuarioException;
 use Atankalama\Limpieza\Tests\Support\TestDatabase;
@@ -69,6 +70,14 @@ final class SupervisoresAvisoMantencionV722Test extends TestCase
             "DELETE FROM rol_permisos WHERE permiso_codigo = ? AND rol_id = (SELECT id FROM roles WHERE nombre = 'Admin')",
             [AvisoMantencionService::PERMISO]
         );
+        // v7.29: reportar en la PRUEBA exige habitaciones.ver_prueba. Este test es de avisos, no de permisos:
+        // Recepción y Aseo lo reciben para poder crear ahí (sin él da LUGAR_INVALIDO, ver el test de abajo).
+        foreach (['Recepción', 'Aseo'] as $rol) {
+            Database::execute(
+                "INSERT INTO rol_permisos (rol_id, permiso_codigo) SELECT id, 'habitaciones.ver_prueba' FROM roles WHERE nombre = ?",
+                [$rol]
+            );
+        }
 
         $this->sup = new SupervisoresService();
         $this->tickets = new TicketService();
@@ -206,6 +215,19 @@ final class SupervisoresAvisoMantencionV722Test extends TestCase
         $this->assertSame([], $this->notifs('ticket_supervisado'));
     }
 
+    /** v7.29 (dec. 18): sin habitaciones.ver_prueba no se puede reportar en la PRUEBA, tampoco por el servicio. */
+    public function testSinElPermisoNoSeReportaEnLaPrueba(): void
+    {
+        try {
+            $this->crearTicket($this->felix, $this->habitacionPrueba);
+            $this->fail('se esperaba LUGAR_INVALIDO');
+        } catch (TicketException $e) {
+            $this->assertSame('LUGAR_INVALIDO', $e->codigo);
+            $this->assertSame(404, $e->httpStatus);
+        }
+        $this->assertSame(0, (int) Database::fetchColumn('SELECT COUNT(*) FROM tickets'));
+    }
+
     // ─────────────────────────── Aviso a mantención ───────────────────────────
 
     public function testTicketNuevoSinResponsableAvisaAMantencionMenosAQuienLoLevanto(): void
@@ -214,7 +236,7 @@ final class SupervisoresAvisoMantencionV722Test extends TestCase
         $avisos = $this->notifs(AvisoMantencionService::NOTIF_TICKET_NUEVO);
         $this->assertSame([$this->jaime], array_column($avisos, 'usuario_id'));
         $this->assertSame('Ticket nuevo: Fuga de agua', $avisos[0]['titulo']);
-        $this->assertSame('Felix Rojas lo levantó en la habitación 302 (Atankalama). Todavía no tiene responsable.', $avisos[0]['cuerpo']);
+        $this->assertSame('Felix Rojas lo levantó en la pieza 302 (Atankalama). Todavía no tiene responsable.', $avisos[0]['cuerpo']);
 
         $this->crearTicket($this->ana);
         $avisos = $this->notifs(AvisoMantencionService::NOTIF_TICKET_NUEVO);
