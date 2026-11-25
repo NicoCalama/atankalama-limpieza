@@ -776,6 +776,15 @@ final class Kernel
             $authCheck,
             new PermissionCheck('reportes.ver'),
         ]);
+        // v7.29: la pestaña Tickets de Operaciones, con su propio permiso.
+        $router->get('/api/reportes/tickets', [$reportes, 'tickets'], [
+            $authCheck,
+            new PermissionCheck('reportes.ver_tickets'),
+        ]);
+        $router->get('/api/reportes/tickets/exportar', [$reportes, 'ticketsExportar'], [
+            $authCheck,
+            new PermissionCheck('reportes.ver_tickets'),
+        ]);
         $router->get('/api/reportes/kpis', [$reportes, 'kpis'], [
             $authCheck,
             new PermissionCheck('reportes.ver'),

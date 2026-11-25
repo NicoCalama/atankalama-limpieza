@@ -24,6 +24,10 @@ final class AlertasService
         'reportes_meta_cobertura'  => '90',  // % de cobertura de auditoría objetivo de la sección (Supervisora)
         'reportes_meta_rechazo'    => '5',   // % de rechazo máximo aceptable de la sección
         'reportes_meta_aprobacion' => '95',  // % de aprobación a la primera objetivo de la sección
+        // v7.29, Reportes → Operaciones → Tickets (TicketsReporteService): el alza del comparativo y la muestra
+        // mínima, que usan también «pocos datos» (hotel × lugar), «Reincidente» (por pieza o área) y el correo.
+        'reportes_tickets_alza_pct'    => '50', // % de alza en tickets por día contra el período anterior
+        'reportes_tickets_min_muestra' => '5',  // tickets mínimos para comparar o para sacar un promedio
     ];
 
     /**

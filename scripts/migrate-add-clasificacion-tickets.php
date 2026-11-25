@@ -135,7 +135,9 @@ if ($esMaria) {
 // Database::transaction no anida: por eso las sentencias no abren transacción propia.
 // Mapa permiso → capacidad: cada rol que hoy tiene la capacidad recibe el permiso (cada bloque de la
 // v7.29 suma el suyo; los roles se eligen por permiso, nunca por nombre).
-$permisosNuevos = [];
+$permisosNuevos = [
+    'reportes.ver_tickets' => 'permisos.asignar_a_rol', // dec. 1: parte en Admin; al resto se le asigna a mano
+];
 $catalogo = require __DIR__ . '/../database/seeds/permisos.php';
 
 Database::transaction(static function () use ($codigoHotel, $permisosNuevos, $catalogo): void {

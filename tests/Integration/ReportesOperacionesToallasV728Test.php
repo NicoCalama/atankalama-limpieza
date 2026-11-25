@@ -152,7 +152,7 @@ final class ReportesOperacionesToallasV728Test extends TestCase
         $oper = $this->pedir('/reportes/operaciones', 'admin');
         $this->assertSame(200, $oper->status);
         $this->assertStringContainsString('Reportes · Operaciones', $oper->cuerpo);
-        $this->assertStringContainsString('reportesOperaciones()', $oper->cuerpo);
+        $this->assertStringContainsString('reportesOperaciones(true, true)', $oper->cuerpo, 'v7.29: pestañas según el permiso');
         // Menú lateral y barra de abajo: Reportes abre RRHH y Operaciones.
         $this->assertStringContainsString('/reportes/operaciones"', $oper->cuerpo);
         $this->assertMatchesRegularExpression('/>\s*RRHH\s*</', $oper->cuerpo, 'menú lateral');
@@ -168,6 +168,8 @@ final class ReportesOperacionesToallasV728Test extends TestCase
         // Barra del celular (Nicolás, 17/11/2026): nombres cortos y un «Más» con Reportes RRHH, Operaciones y Ajustes.
         $this->assertStringContainsString('>Más</span>', $oper->cuerpo);
         $this->assertStringContainsString('Reportes · Operaciones</span>', $oper->cuerpo);
+        // v7.29: el Admin tiene las dos pestañas, y el «Más» lo dice.
+        $this->assertStringContainsString('>Toallas y tickets</span>', $oper->cuerpo);
         $this->assertStringContainsString('>Piezas</span>', $oper->cuerpo);
         $this->assertStringContainsString('>Asignar</span>', $oper->cuerpo);
 

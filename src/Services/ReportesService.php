@@ -2084,8 +2084,8 @@ final class ReportesService
         ];
     }
 
-    /** Porcentaje a 1 decimal; null si el denominador es 0 (no inventa un 0 %). */
-    private function pct(int|float $numerador, int|float $denominador): ?float
+    /** Porcentaje a 1 decimal; null si el denominador es 0 (no inventa un 0 %). También lo usa TicketsReporteService. */
+    public static function pct(int|float $numerador, int|float $denominador): ?float
     {
         return $denominador > 0 ? round($numerador / $denominador * 100, 1) : null;
     }

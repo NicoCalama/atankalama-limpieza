@@ -19,10 +19,12 @@ use PHPUnit\Framework\TestCase;
  */
 final class AlertasConfigListaBlancaTest extends TestCase
 {
+    private ?int $adminId = null;
+
     private function req(array $config): Request
     {
         $r = new Request(metodo: 'PUT', path: '/api/alertas/config', cuerpo: ['config' => $config], ruta: [], query: [], cookies: [], headers: []);
-        [$id] = TestDatabase::crearUsuario('11111111-1', 'Admin', 'Admin');
+        $id = $this->adminId ??= TestDatabase::crearUsuario('11111111-1', 'Admin', 'Admin')[0];
         $r->usuario = new Usuario(
             id: $id, rut: '11111111-1', nombre: 'Admin', email: null, activo: true, requiereCambioPwd: false,
             hotelDefault: null, temaPreferido: 'claro', permisos: ['alertas.configurar_umbrales'], roles: ['Admin'],
@@ -49,6 +51,21 @@ final class AlertasConfigListaBlancaTest extends TestCase
             Database::fetchColumn("SELECT valor FROM alertas_config WHERE clave = 'margen_seguridad_minutos'"),
             'no guarda nada a medias'
         );
+    }
+
+    /** v7.29: el alza de tickets y su muestra mínima se editan acá, con mínimo 1 (con 0 todo sería «alza»). */
+    public function testLosUmbralesDeTicketsAceptanDesdeUno(): void
+    {
+        $resp = (new AlertasController())->actualizarConfig($this->req(['reportes_tickets_alza_pct' => '0']));
+        $this->assertSame(400, $resp->status);
+        $this->assertSame('VALOR_INVALIDO', json_decode($resp->cuerpo, true)['error']['codigo']);
+        $resp = (new AlertasController())->actualizarConfig($this->req(['reportes_tickets_min_muestra' => '0']));
+        $this->assertSame(400, $resp->status);
+
+        $resp = (new AlertasController())->actualizarConfig($this->req(['reportes_tickets_alza_pct' => '40', 'reportes_tickets_min_muestra' => '3']));
+        $this->assertSame(200, $resp->status, $resp->cuerpo);
+        $config = json_decode($resp->cuerpo, true)['data']['config'];
+        $this->assertSame(['40', '3'], [$config['reportes_tickets_alza_pct'], $config['reportes_tickets_min_muestra']]);
     }
 
     public function testGuardaLasClavesDeAjustesAlertas(): void

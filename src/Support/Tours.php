@@ -1463,15 +1463,15 @@ final class Tours
                 'capacidad' => 'alertas.configurar_umbrales',
                 'recorridos' => [
                     [
-                        'id' => 'ajustar', 'v' => 1,
+                        'id' => 'ajustar', 'v' => 2,
                         'titulo' => 'Ajustar los umbrales',
                         'pregunta' => '¿Cómo cambio los umbrales de las alertas?',
                         'requiere' => [],
                         'pasos' => [
                             ['sel' => '[data-tour="alt.explicacion"]', 'titulo' => 'Qué controlan estos valores',
-                             'texto' => 'Estos minutos definen cuándo saltan las alertas predictivas, como la de «trabajador en riesgo». Si los subes o bajas, cambias qué tan pronto avisa el sistema.'],
-                            ['sel' => '[data-tour="alt.campos"]', 'titulo' => 'Los cuatro valores',
-                             'texto' => 'Cada valor es un tiempo en minutos y trae su «default» al lado. Si cambias uno, el campo se resalta en amarillo para que veas qué tocaste antes de guardar.'],
+                             'texto' => 'Arriba van los minutos que deciden cuándo saltan las alertas predictivas, como «trabajador en riesgo». Abajo, los umbrales de Reportes, como el alza de tickets y su muestra mínima.'],
+                            ['sel' => '[data-tour="alt.campos"]', 'titulo' => 'Los valores',
+                             'texto' => 'Cada campo trae su «default» al lado. Si cambias uno, se resalta en amarillo para que veas qué tocaste antes de guardar.'],
                             ['sel' => '[data-tour="alt.cambios"]', 'titulo' => 'Cambios sin guardar',
                              'texto' => 'Cuando editas algo aparece este aviso con el número de «cambios sin guardar». Es solo un recordatorio: todavía no se aplicó nada.'],
                             ['sel' => '[data-tour="alt.acciones"]', 'titulo' => 'Guardar o descartar',

@@ -20,6 +20,7 @@ final class SinHtmlCrudoV729Test extends TestCase
         'views/componentes/modal-ticket-nuevo.php',
         'views/recursos/componentes/modal-ticket-nuevo.js',
         'views/reportes-operaciones.php',
+        'views/componentes/reportes-tickets.php',
         'views/tickets.php',
         'views/recursos/tickets/tickets.js',
     ];

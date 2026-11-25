@@ -92,26 +92,35 @@ if ($usuario->tienePermiso('espacios.ver')) {
 
 // Ajustes — visible para todos. v7.28 (pedido del 16/11/2026): Reportes sale de Ajustes y se divide en RRHH y
 // Operaciones; en el celular, quien los ve tiene un botón «Más» (+) que abre la lista Reportes RRHH, Reportes
-// Operaciones y Ajustes (Nicolás, 17/11/2026), así la barra queda en 7 botones + Salir. Sin reportes.ver, Ajustes
-// sigue como botón directo.
+// Operaciones y Ajustes (Nicolás, 17/11/2026), así la barra queda en 7 botones + Salir. Sin ningún permiso de
+// reportes (reportes.ver ni reportes.ver_tickets), Ajustes sigue como botón directo.
 $ajustes = [
     'ruta' => '/ajustes',
     'icono' => 'settings',
     'label' => 'Ajustes',
     'activo' => str_starts_with($rutaActual, '/ajustes'),
 ];
-if ($usuario->tienePermiso('reportes.ver')) {
+// v7.29: Operaciones también se abre con reportes.ver_tickets (pestaña Tickets); RRHH sigue solo con reportes.ver.
+if ($usuario->tieneAlgunPermiso(['reportes.ver', 'reportes.ver_tickets'])) {
+    $verRrhh = $usuario->tienePermiso('reportes.ver');
+    $verTickets = $usuario->tienePermiso('reportes.ver_tickets');
+    $hijos = [];
+    if ($verRrhh) {
+        $hijos[] = ['ruta' => '/reportes', 'label' => 'Reportes · RRHH', 'icono' => 'bar-chart-3', 'detalle' => 'KPIs, mensual, bono, horas extras', 'activo' => $rutaActual === '/reportes'];
+    }
+    $hijos[] = [
+        'ruta' => '/reportes/operaciones', 'label' => 'Reportes · Operaciones', 'icono' => 'layers',
+        'detalle' => $verRrhh && $verTickets ? 'Toallas y tickets' : ($verTickets ? 'Tickets' : 'Toallas'),
+        'activo' => str_starts_with($rutaActual, '/reportes/operaciones'),
+    ];
+    $hijos[] = ['ruta' => '/ajustes', 'label' => 'Ajustes', 'icono' => 'settings', 'detalle' => 'Usuarios, turnos, checklists y más', 'activo' => $ajustes['activo']];
     $items[] = [
         'tipo' => 'menu',
-        'ruta' => '/reportes',
+        'ruta' => $verRrhh ? '/reportes' : '/reportes/operaciones',
         'icono' => 'plus',
         'label' => 'Más',
         'activo' => str_starts_with($rutaActual, '/reportes') || $ajustes['activo'],
-        'hijos' => [
-            ['ruta' => '/reportes', 'label' => 'Reportes · RRHH', 'icono' => 'bar-chart-3', 'detalle' => 'KPIs, mensual, bono, horas extras', 'activo' => $rutaActual === '/reportes'],
-            ['ruta' => '/reportes/operaciones', 'label' => 'Reportes · Operaciones', 'icono' => 'layers', 'detalle' => 'Toallas', 'activo' => str_starts_with($rutaActual, '/reportes/operaciones')],
-            ['ruta' => '/ajustes', 'label' => 'Ajustes', 'icono' => 'settings', 'detalle' => 'Usuarios, turnos, checklists y más', 'activo' => $ajustes['activo']],
-        ],
+        'hijos' => $hijos,
     ];
 } else {
     $items[] = $ajustes;

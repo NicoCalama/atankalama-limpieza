@@ -24,6 +24,9 @@ final class MigracionClasificacionTicketsV729Test extends TestCase
         'Calefacción o aire', 'Cerradura o puerta', 'Mueble roto', 'Otro',
     ];
 
+    /** Los permisos de la v7.29 que entrega la migración (cada bloque suma el suyo). */
+    private const PERMISOS_NUEVOS = ['reportes.ver_tickets'];
+
     private int $hotelA;
     private int $hotelB;
     private int $ticket;
@@ -76,6 +79,11 @@ final class MigracionClasificacionTicketsV729Test extends TestCase
         );
         $this->ticket = Database::lastInsertId();
         Database::execute("UPDATE permisos SET descripcion = 'Descripción vieja' WHERE codigo = 'listas.editar'");
+        // Como en una base de antes de la v7.29: sin los permisos nuevos (la semilla de los tests ya los trae).
+        foreach (self::PERMISOS_NUEVOS as $permiso) {
+            Database::execute('DELETE FROM rol_permisos WHERE permiso_codigo = ?', [$permiso]);
+            Database::execute('DELETE FROM permisos WHERE codigo = ?', [$permiso]);
+        }
         EsquemaService::limpiarCache();
     }
 
@@ -268,6 +276,29 @@ final class MigracionClasificacionTicketsV729Test extends TestCase
         // Sin opciones de antes, la migración tampoco la crea.
         $this->correrMigracion();
         $this->assertSame(0, (int) Database::fetchColumn("SELECT COUNT(*) FROM listas_opciones WHERE lista = 'ticket_tipo' AND hotel_id = 0"));
+    }
+
+    /**
+     * Los permisos nuevos van a los roles que hoy tienen la capacidad, nunca por el nombre del rol:
+     * reportes.ver_tickets a quien tiene permisos.asignar_a_rol (dec. 1). Repetir no duplica.
+     */
+    public function testLosPermisosNuevosVanPorCapacidad(): void
+    {
+        Database::execute("INSERT INTO roles (nombre, descripcion, es_sistema) VALUES ('Gerencia renombrada', 'x', 0)");
+        $gerencia = Database::lastInsertId();
+        Database::execute("INSERT INTO rol_permisos (rol_id, permiso_codigo) VALUES (?, 'permisos.asignar_a_rol')", [$gerencia]);
+        $roles = static fn(string $permiso): array => array_map('intval', array_column(Database::fetchAll(
+            'SELECT rol_id FROM rol_permisos WHERE permiso_codigo = ? ORDER BY rol_id',
+            [$permiso]
+        ), 'rol_id'));
+
+        $this->correrMigracion();
+        $this->correrMigracion();
+        $this->assertSame($roles('permisos.asignar_a_rol'), $roles('reportes.ver_tickets'));
+        $this->assertContains($gerencia, $roles('reportes.ver_tickets'));
+        $aseo = (int) Database::fetchColumn("SELECT id FROM roles WHERE nombre = 'Aseo'");
+        $this->assertNotContains($aseo, $roles('reportes.ver_tickets'));
+        $this->assertSame(1, (int) Database::fetchColumn("SELECT COUNT(*) FROM permisos WHERE codigo = 'reportes.ver_tickets'"));
     }
 
     public function testElUniqueDejaRepetirEntreHotelesYPadresPeroNoEntreHermanos(): void

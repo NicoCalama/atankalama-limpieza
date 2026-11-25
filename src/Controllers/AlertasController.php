@@ -125,7 +125,10 @@ final class AlertasController
             // Todos los umbrales son enteros no negativos (minutos, σ, %, piezas). Un margen de
             // «-15» o un tiempo de 0 min por pieza rompían el algoritmo predictivo en silencio.
             $texto = trim((string) (is_scalar($valor) ? $valor : ''));
-            $minimo = in_array($clave, ['tiempo_fallback_nueva_habitacion', 'recalculo_intervalo_minutos'], true) ? 1 : 0;
+            $minimo = in_array($clave, [
+                'tiempo_fallback_nueva_habitacion', 'recalculo_intervalo_minutos',
+                'reportes_tickets_alza_pct', 'reportes_tickets_min_muestra',
+            ], true) ? 1 : 0;
             if (!ctype_digit($texto) || (int) $texto < $minimo || (int) $texto > 1000) {
                 return Response::error('VALOR_INVALIDO', "«{$clave}» debe ser un número entero entre {$minimo} y 1000.", 400);
             }

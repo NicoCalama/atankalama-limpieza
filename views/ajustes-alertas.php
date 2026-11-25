@@ -30,7 +30,7 @@
             <div class="flex gap-2">
                 <i data-lucide="info" class="w-5 h-5 text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5"></i>
                 <div class="text-sm text-blue-900 dark:text-blue-200 space-y-1">
-                    <p>Los valores controlan cuándo se disparan las alertas predictivas (ej. "trabajador en riesgo").</p>
+                    <p>Los primeros valores controlan cuándo se disparan las alertas predictivas (ej. "trabajador en riesgo"). Los de abajo son los umbrales de Reportes: la comparación de Aseo con el grupo y el alza de tickets.</p>
                     <p class="text-xs">Al guardar, el sistema recalcula inmediatamente las alertas activas.</p>
                 </div>
             </div>
@@ -176,6 +176,19 @@ function alertasConfigApp() {
                 label: 'Meta de aprobación a la primera',
                 descripcion: 'Porcentaje de piezas inspeccionadas que deberían aprobarse sin rehacer (KPI de la Supervisora en Reportes). Hasta 10 puntos por debajo se marca en alerta (amarillo); más abajo, crítico (rojo).',
                 default: '95', unidad: '%', min: 1, max: 100,
+            },
+            // ── Reportes → Operaciones → Tickets (v7.29, TicketsReporteService) ──
+            {
+                clave: 'reportes_tickets_alza_pct',
+                label: 'Alza de tickets',
+                descripcion: 'En el comparativo de tickets se marca «▲ Alza» cuando un lugar o un dónde sube este porcentaje o más en tickets por día contra el período anterior.',
+                default: '50', unidad: '%', min: 1,
+            },
+            {
+                clave: 'reportes_tickets_min_muestra',
+                label: 'Mínimo de tickets para comparar',
+                descripcion: 'Con menos tickets que esto en el período anterior no se marca alza («sin base para comparar»); tampoco se muestran horas promedio («pocos datos»). Una pieza o área con esta cantidad o más es «Reincidente».',
+                default: '5', unidad: 'tickets', min: 1,
             },
         ],
         form: {},
