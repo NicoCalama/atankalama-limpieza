@@ -5059,3 +5059,9 @@ SELECT x.id, x.creado_utc, x.hotel, x.pieza_o_area, x.titulo, x.opcion, x.ojo_ho
   reactivan las opciones que el Admin había apagado a propósito.
 
 **Al final se escribe** «Desplegada el …».
+
+**Desplegada el 26/11/2026** (~06:50 Chile, MariaDB 10.11.14): los 38 archivos que pisa el ZIP eran iguales a `3b20eef`;
+precheck 0–10 como se esperaba; SQL en una ejecución, sin errores; comprobación a–f como en el ensayo; health 200 con
+`esquema` ok. Smoke 2, 3, 4, 6, 7, 8, 9 y 10 bien como Admin (los dos tickets de prueba del smoke, en la PRUEBA de cada
+hotel, se cerraron desde la app); las marcas del correo se crearon a las 07:00 sin enviar. Los pasos 5 y 7 (Aseo y
+Supervisora) quedan para la verificación en terreno. Sin tickets con el formulario viejo en la primera hora.
