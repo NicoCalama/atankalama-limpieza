@@ -422,6 +422,10 @@ CREATE TABLE #__extras_areas_comunes (
 
 -- Opciones de las listas que se eligen en una acción. Nunca se borran: se desactivan. Va antes de
 -- auditorias, que la referencia (la FK de MariaDB exige que la tabla exista).
+-- v7.29: clasificación de tickets Lugar › Dónde › Qué pasó, por hotel (árbol en la lista 'ticket_tipo').
+-- hotel_id = hotel de la opción, en todos los nodos de su árbol (0 = común: las otras listas y «Clasificación
+-- anterior»); padre_id = 0 en el nivel Lugar; pide = 'pieza'/'area' solo en los dos lugares fijos. Sin FK (el
+-- 0 no existe en ninguna tabla). No se editan a mano en phpMyAdmin.
 CREATE TABLE #__listas_opciones (
     id          INT AUTO_INCREMENT PRIMARY KEY,
     lista       VARCHAR(30) NOT NULL CHECK (lista IN (
@@ -431,7 +435,10 @@ CREATE TABLE #__listas_opciones (
     activo      TINYINT NOT NULL DEFAULT 1 CHECK (activo IN (0, 1)),
     orden       INT NOT NULL DEFAULT 0,
     created_at  VARCHAR(30) NOT NULL DEFAULT (CONCAT(REPLACE(UTC_TIMESTAMP(3), ' ', 'T'), 'Z')),
-    UNIQUE KEY uq_listas_opciones_nombre (lista, nombre),
+    hotel_id    INT NOT NULL DEFAULT 0,
+    padre_id    INT NOT NULL DEFAULT 0,
+    pide        VARCHAR(10) NULL CHECK (pide IN ('pieza', 'area')),
+    UNIQUE KEY uq_listas_opciones_ruta (lista, hotel_id, padre_id, nombre),
     KEY idx_listas_opciones_lista (lista, orden)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -621,7 +628,7 @@ CREATE TABLE #__tickets (
     asignado_at      VARCHAR(30),                            -- cuándo se asignó (no cuándo se creó) — para tiempo de resolución en reportes
     idempotency_key  VARCHAR(64),                            -- UUID del cliente: evita duplicar el ticket si un reintento por red repite el POST
     novedad_id       INT,                                    -- id devuelto por novedades al sincronizar la creación (NovedadesSyncService) — se reenvía al cerrar para vincular ambas novedades
-    tipo_id          INT NULL,                               -- v7.4: tipo de problema elegido (lista «ticket_tipo»); NULL en los de antes
+    tipo_id          INT NULL,                               -- v7.29: último nivel elegido (Dónde o Qué pasó) de la lista del hotel. Los anteriores a la v7.29 cuelgan de «Clasificación anterior» (hotel_id 0); NULL en los de antes de la v7.4
     created_at       VARCHAR(30) NOT NULL DEFAULT (CONCAT(REPLACE(UTC_TIMESTAMP(3), ' ', 'T'), 'Z')),
     updated_at       VARCHAR(30) NOT NULL DEFAULT (CONCAT(REPLACE(UTC_TIMESTAMP(3), ' ', 'T'), 'Z')),
     resuelto_at      VARCHAR(30),

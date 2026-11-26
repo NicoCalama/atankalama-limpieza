@@ -16,13 +16,97 @@ final class TicketService
     /** Tope de largo de un comentario — mismo criterio que otros textos libres del módulo. */
     private const COMENTARIO_MAX_LARGO = 2000;
 
+    /**
+     * v7.29: tope de todo título de ticket (armado o del copilot), contado con mb_strlen. Es el 200 de
+     * alertas_activas.titulo y notificaciones.titulo menos el prefijo más largo de la alerta, «Ticket
+     * urgente: » (16): ni AlertasService::levantar ni NotificacionesService::crear recortan. Con nombres de
+     * 40 caracteres por nivel, un título realista queda en unos 160 (dec. 21, T7).
+     */
+    private const TITULO_MAX = 184;
+
     public function __construct(
         private readonly AlertasService $alertas = new AlertasService(),
         private readonly NovedadesSyncService $novedadesSync = new NovedadesSyncService(),
         private readonly PushService $push = new PushService(),
         private readonly SupervisoresService $supervisores = new SupervisoresService(),
         private readonly ?AvisoMantencionService $avisoMantencion = null,
+        private readonly HotelService $hoteles = new HotelService(),
+        private readonly ListasOpcionesService $listas = new ListasOpcionesService(),
     ) {
+    }
+
+    /**
+     * v7.29: lo que necesita el modal para preguntar dónde fue: los hoteles activos y sus piezas y áreas
+     * comunes disponibles (dec. 18). Solo números de pieza y nombres de área: nada del huésped, ni fechas,
+     * ni estado, ni el código del hotel. La PRUEBA aparece solo con habitaciones.ver_prueba.
+     *
+     * @return array{hoteles: list<array{id: int, nombre: string}>, piezas: list<array{id: int, hotel_id: int, numero: string}>,
+     *     areas: list<array{id: int, hotel_id: int, nombre: string}>}
+     */
+    public function paraReportar(bool $conPrueba): array
+    {
+        $hoteles = array_map(
+            static fn($h): array => ['id' => $h->id, 'nombre' => $h->nombre],
+            $this->hoteles->listar(true)
+        );
+        $filas = Database::fetchAll(
+            'SELECT h.id, h.hotel_id, h.numero, h.es_espacio_comun
+               FROM #__habitaciones h
+               JOIN #__hoteles ho ON ho.id = h.hotel_id
+              WHERE ' . self::sqlLugarDisponible($conPrueba)
+        );
+        $piezas = [];
+        $areas = [];
+        foreach ($filas as $f) {
+            if ((int) $f['es_espacio_comun'] === 1) {
+                $areas[] = ['id' => (int) $f['id'], 'hotel_id' => (int) $f['hotel_id'], 'nombre' => (string) $f['numero']];
+            } else {
+                $piezas[] = ['id' => (int) $f['id'], 'hotel_id' => (int) $f['hotel_id'], 'numero' => (string) $f['numero']];
+            }
+        }
+        // Orden natural: la 9 antes que la 10 (como HabitacionService).
+        usort($piezas, static fn(array $a, array $b): int => ($a['hotel_id'] <=> $b['hotel_id']) ?: strnatcmp($a['numero'], $b['numero']));
+        usort($areas, static fn(array $a, array $b): int => ($a['hotel_id'] <=> $b['hotel_id']) ?: strnatcasecmp($a['nombre'], $b['nombre']));
+        return ['hoteles' => $hoteles, 'piezas' => $piezas, 'areas' => $areas];
+    }
+
+    /**
+     * v7.29: la única condición de «lugar disponible para reportar» (alias h = habitaciones, ho = hoteles):
+     * hotel activo, pieza o área activa y, sin el permiso, fuera la PRUEBA. La usan el GET del modal y la
+     * validación al crear (dec. 18).
+     */
+    private static function sqlLugarDisponible(bool $conPrueba): string
+    {
+        return 'ho.activo = 1 AND h.activa = 1' . ($conPrueba ? '' : ' AND ' . HabitacionesPrueba::sqlSinPrueba('h'));
+    }
+
+    /**
+     * El ticket que ya se creó con esta clave de idempotencia, si existe. La usan crear() (al inicio y en
+     * la carrera del INSERT) y el controller ANTES de validar: un reintento recibe el mismo ticket aunque
+     * la lista haya cambiado entre medio, y un error de validación no gasta la clave.
+     */
+    public function buscarPorIdempotencia(?string $clave): ?Ticket
+    {
+        if ($clave === null || $clave === '') {
+            return null;
+        }
+        $existente = Database::fetchOne('SELECT id FROM #__tickets WHERE idempotency_key = ?', [$clave]);
+        return $existente === null ? null : $this->obtenerOFallar((int) $existente['id']);
+    }
+
+    /**
+     * v7.29: condición SQL «el ticket de $alias no tiene responsable», para ir con AND: sin
+     * asignado_a y sin fila en tickets_asignados. Única definición: la usan el chip «Sin asignar»
+     * de listar(), la barra de mantención (AvisoMantencionService) y los reportes.
+     * $alias es un identificador del código (p. ej. `t`), nunca un dato del usuario.
+     */
+    public static function sqlSinResponsable(string $alias = 't'): string
+    {
+        if (preg_match('/^[a-z_]+$/', $alias) !== 1) {
+            throw new \InvalidArgumentException("Alias no válido: {$alias}");
+        }
+        return "({$alias}.asignado_a IS NULL"
+            . " AND NOT EXISTS (SELECT 1 FROM #__tickets_asignados ta WHERE ta.ticket_id = {$alias}.id))";
     }
 
     /** El de mantención usa el mismo PushService que este servicio (en los tests, el mismo doble). */
@@ -31,49 +115,50 @@ final class TicketService
         return $this->avisoMantencion ?? new AvisoMantencionService($this->push);
     }
 
+    /**
+     * Crea un ticket. La pantalla manda la clasificación del hotel ($tipoId, el último nivel elegido) y
+     * $titulo = null: el título se arma de lo grande a lo chico, «Atan INN · Pieza 410 · Inodoro · Fuga de
+     * agua» (dec. 21). El copilot manda su propio título y no clasifica. Las dos pasan por la misma
+     * validación del lugar (validarLugar) y el mismo tope de título.
+     */
     public function crear(
         int $hotelId,
-        string $titulo,
+        ?string $titulo,
         string $descripcion,
         string $prioridad,
         int $levantadoPor,
         ?int $habitacionId = null,
         ?string $idempotencyKey = null,
         int|array|null $asignadoA = null,
-        ?int $tipoId = null, // v7.4: opción de la lista «ticket_tipo» (la pantalla); null desde el copilot
+        ?int $tipoId = null, // v7.29: nodo elegido de la clasificación del hotel; null desde el copilot
     ): Ticket {
         // Idempotencia (fase 1 del plan "eliminar No pudimos conectar con el servidor"):
         // el cliente genera un UUID por intento de envío y lo reusa en sus reintentos. Si
         // ya existe un ticket con esta key, la respuesta original se perdió por red pero
         // el ticket sí se creó — se devuelve ese, sin duplicar ni re-disparar alertas/audit.
-        if ($idempotencyKey !== null && $idempotencyKey !== '') {
-            $existente = Database::fetchOne('SELECT id FROM #__tickets WHERE idempotency_key = ?', [$idempotencyKey]);
-            if ($existente !== null) {
-                return $this->obtenerOFallar((int) $existente['id']);
-            }
+        $existente = $this->buscarPorIdempotencia($idempotencyKey);
+        if ($existente !== null) {
+            return $existente;
         }
 
-        $titulo = trim($titulo);
-        $descripcion = trim($descripcion);
-        if ($titulo === '' || strlen($titulo) > 200) {
-            throw new TicketException('TITULO_INVALIDO', 'Título debe tener entre 1 y 200 caracteres.', 400);
-        }
-        if ($descripcion === '') {
-            throw new TicketException('DESCRIPCION_INVALIDA', 'Descripción es requerida.', 400);
-        }
         if (!in_array($prioridad, Ticket::PRIORIDADES_VALIDAS, true)) {
             throw new TicketException('PRIORIDAD_INVALIDA', "Prioridad inválida: {$prioridad}.", 400);
         }
-        $hotel = Database::fetchOne('SELECT id FROM #__hoteles WHERE id = ?', [$hotelId]);
-        if ($hotel === null) {
-            throw new TicketException('HOTEL_NO_ENCONTRADO', 'Hotel no encontrado.', 404);
+        if ($titulo === null && $tipoId === null) {
+            throw new TicketException('OPCION_REQUERIDA', 'Elige dónde fue el problema. Si no ves las opciones, recarga la página.', 400);
         }
-        if ($habitacionId !== null) {
-            $hab = Database::fetchOne('SELECT id FROM #__habitaciones WHERE id = ? AND hotel_id = ?', [$habitacionId, $hotelId]);
-            if ($hab === null) {
-                throw new TicketException('HABITACION_NO_ENCONTRADA', 'Habitación no encontrada en este hotel.', 404);
-            }
+        $lugar = $this->validarLugar($hotelId, $habitacionId, $tipoId, $levantadoPor);
+        $titulo = trim($titulo ?? self::armarTitulo($lugar));
+        if ($titulo === '' || mb_strlen($titulo) > self::TITULO_MAX) {
+            throw new TicketException('TITULO_INVALIDO', 'El título debe tener entre 1 y ' . self::TITULO_MAX . ' caracteres.', 400);
         }
+        // Sin comentario, la descripción es el título: así la ve mantención y viaja a Novedades.
+        $descripcion = trim($descripcion);
+        if ($descripcion === '') {
+            $descripcion = $titulo;
+        }
+        $esPrueba = $lugar['habitacion'] !== null && $lugar['habitacion']['es_prueba'];
+        $dondeTexto = self::textoLugar($lugar);
 
         // Validar responsables ANTES de insertar: si alguno no existe o está inactivo, asignar()
         // fallaría después de crear el ticket (con su alerta y su audit) y cada reintento del
@@ -92,11 +177,10 @@ final class TicketService
             // ambos pasaron el chequeo de arriba antes de que el primero hiciera commit. El
             // índice UNIQUE (migrate-add-tickets-idempotency-key.php) frena al segundo acá
             // — se devuelve el ticket que sí quedó creado, en vez de duplicarlo o reventar.
-            if ($idempotencyKey !== null && $idempotencyKey !== ''
-                && (stripos($e->getMessage(), 'idempotency_key') !== false || stripos($e->getMessage(), 'Duplicate') !== false)) {
-                $existente = Database::fetchOne('SELECT id FROM #__tickets WHERE idempotency_key = ?', [$idempotencyKey]);
+            if (stripos($e->getMessage(), 'idempotency_key') !== false || stripos($e->getMessage(), 'Duplicate') !== false) {
+                $existente = $this->buscarPorIdempotencia($idempotencyKey);
                 if ($existente !== null) {
-                    return $this->obtenerOFallar((int) $existente['id']);
+                    return $existente;
                 }
             }
             throw $e;
@@ -104,16 +188,12 @@ final class TicketService
         $id = Database::lastInsertId();
 
         $usuarioFila = Database::fetchOne('SELECT nombre FROM #__usuarios WHERE id = ?', [$levantadoPor]);
-        $habFila = $habitacionId !== null
-            ? Database::fetchOne('SELECT numero FROM #__habitaciones WHERE id = ?', [$habitacionId])
-            : null;
-        $contextoHab = $habFila !== null ? "habitación {$habFila['numero']}" : 'el sistema';
         // v7.5: un ticket de la habitación de prueba no levanta alerta a las supervisoras.
-        if ($habitacionId === null || !HabitacionesPrueba::esPrueba($habitacionId)) {
+        if (!$esPrueba) {
             $this->alertas->levantar(
                 AlertaActiva::TIPO_TICKET_NUEVO,
                 "Ticket {$prioridad}: {$titulo}",
-                ($usuarioFila['nombre'] ?? 'Un usuario') . " levantó un ticket en {$contextoHab}.",
+                ($usuarioFila['nombre'] ?? 'Un usuario') . " levantó un ticket en {$dondeTexto}.",
                 ['ticket_id' => $id, 'prioridad_ticket' => $prioridad, 'habitacion_id' => $habitacionId],
                 $hotelId,
                 "ticket:{$id}",
@@ -137,11 +217,9 @@ final class TicketService
         // avisó asignar() a ellos y a sus supervisores). El ticket ya quedó creado: si el aviso falla,
         // se registra y se sigue (un 500 acá haría reintentar y duplicar el ticket).
         $sinResponsable = $asignadoA === null || $this->normalizarIds($asignadoA) === [];
-        if ($sinResponsable && ($habitacionId === null || !HabitacionesPrueba::esPrueba($habitacionId))) {
+        if ($sinResponsable && !$esPrueba) {
             try {
-                $hotelNombre = (string) Database::fetchColumn('SELECT nombre FROM #__hoteles WHERE id = ?', [$hotelId]);
-                $donde = $habFila !== null ? "la habitación {$habFila['numero']} ({$hotelNombre})" : $hotelNombre;
-                $this->avisoMantencion()->avisarTicketNuevo($this->obtenerOFallar($id), $levantadoPor, $donde);
+                $this->avisoMantencion()->avisarTicketNuevo($this->obtenerOFallar($id), $levantadoPor, $dondeTexto);
             } catch (\Throwable $e) {
                 Logger::warning('tickets', 'No se pudo avisar a mantención el ticket nuevo', [
                     'ticket_id' => $id, 'error' => $e->getMessage(),
@@ -153,6 +231,118 @@ final class TicketService
         // procesar las fotos adjuntas — acá el ticket recién creado todavía no las tiene.
         // Ver notificarCreacionANovedades().
         return $this->obtenerOFallar($id);
+    }
+
+    /**
+     * v7.29: la única puerta del lugar de un ticket, para la pantalla y para el copilot. Revisa, en orden:
+     *  a) el hotel existe y está activo;
+     *  b) la pieza o el área (si viene) es de ese hotel y está disponible (sin la PRUEBA si la persona no
+     *     tiene habitaciones.ver_prueba, dec. 18);
+     *  c) con clasificación: el nodo es de la lista de ESE hotel y se ve al reportar, y la marca del lugar
+     *     calza con la habitación («Pieza» pide una pieza, «Áreas comunes» un área, los demás ninguna).
+     * Lo que no calza en a), b) o c) es LUGAR_INVALIDO con un solo texto, para no revelar qué existe.
+     *
+     * @return array{hotel_nombre: string, habitacion: array{numero: string, es_area: bool, es_prueba: bool}|null,
+     *     clasificacion: array{pide: ?string, lugar: array{id: int, nombre: string}, donde: array{id: int, nombre: string},
+     *     que_paso: array{id: int, nombre: string}|null}|null}
+     */
+    private function validarLugar(int $hotelId, ?int $habitacionId, ?int $tipoId, int $usuarioId): array
+    {
+        $hotel = $this->hoteles->buscarPorId($hotelId);
+        if ($hotel === null || !$hotel->activo) {
+            $this->lugarInvalido();
+        }
+        $habitacion = null;
+        if ($habitacionId !== null) {
+            $fila = Database::fetchOne(
+                'SELECT h.numero, h.es_espacio_comun, h.es_prueba
+                   FROM #__habitaciones h
+                   JOIN #__hoteles ho ON ho.id = h.hotel_id
+                  WHERE h.id = ? AND h.hotel_id = ? AND ' . self::sqlLugarDisponible(HabitacionesPrueba::usuarioPuedeVer($usuarioId)),
+                [$habitacionId, $hotelId]
+            );
+            if ($fila === null) {
+                $this->lugarInvalido();
+            }
+            $habitacion = [
+                'numero' => (string) $fila['numero'],
+                'es_area' => (int) $fila['es_espacio_comun'] === 1,
+                'es_prueba' => (int) $fila['es_prueba'] === 1,
+            ];
+        }
+        $clasificacion = null;
+        if ($tipoId !== null) {
+            try {
+                $clasificacion = $this->listas->clasificacion($hotelId, $tipoId);
+            } catch (ListasOpcionesException $e) {
+                throw new TicketException($e->codigo, $e->getMessage(), $e->httpStatus);
+            }
+            $pide = $clasificacion['pide'];
+            if ($pide === ListasOpcionesService::PIDE_PIEZA && $habitacion === null) {
+                throw new TicketException('PIEZA_REQUERIDA', 'Falta elegir la pieza.', 400);
+            }
+            if ($pide === ListasOpcionesService::PIDE_AREA && $habitacion === null) {
+                throw new TicketException('AREA_REQUERIDA', 'Falta elegir el área.', 400);
+            }
+            $calza = match ($pide) {
+                ListasOpcionesService::PIDE_PIEZA => !$habitacion['es_area'],
+                ListasOpcionesService::PIDE_AREA => $habitacion['es_area'],
+                default => $habitacion === null,
+            };
+            if (!$calza) {
+                $this->lugarInvalido();
+            }
+        }
+        return ['hotel_nombre' => $hotel->nombre, 'habitacion' => $habitacion, 'clasificacion' => $clasificacion];
+    }
+
+    private function lugarInvalido(): never
+    {
+        throw new TicketException('LUGAR_INVALIDO', 'Ese lugar ya no está disponible. Elige de nuevo.', 404);
+    }
+
+    /**
+     * v7.29: el título, en el mismo orden que los niveles, de lo grande a lo chico y separado por « · »
+     * (dec. 21): hotel · lugar (la pieza con su número, el área con su nombre; «Áreas comunes» no se
+     * escribe) · dónde · qué pasó (si se eligió). Recortado a TITULO_MAX por si acaso.
+     *
+     * @param array{hotel_nombre: string, habitacion: array{numero: string, es_area: bool, es_prueba: bool}|null,
+     *     clasificacion: array{pide: ?string, lugar: array{id: int, nombre: string}, donde: array{id: int, nombre: string},
+     *     que_paso: array{id: int, nombre: string}|null}|null} $lugar
+     */
+    private static function armarTitulo(array $lugar): string
+    {
+        $c = $lugar['clasificacion'];
+        if ($c === null) {
+            throw new \LogicException('Sin clasificación no hay título que armar.');
+        }
+        $habitacion = $lugar['habitacion'];
+        $partes = [$lugar['hotel_nombre']];
+        $partes[] = match ($c['pide']) {
+            ListasOpcionesService::PIDE_PIEZA => $c['lugar']['nombre'] . ' ' . ($habitacion['numero'] ?? ''),
+            ListasOpcionesService::PIDE_AREA => $habitacion['numero'] ?? '',
+            default => $c['lugar']['nombre'],
+        };
+        $partes[] = $c['donde']['nombre'];
+        if ($c['que_paso'] !== null) {
+            $partes[] = $c['que_paso']['nombre'];
+        }
+        return mb_substr(implode(' · ', $partes), 0, self::TITULO_MAX);
+    }
+
+    /**
+     * v7.29: dónde fue, para la alerta a las supervisoras y el aviso a mantención: «la pieza 410 (Atan
+     * INN)», «el área Piscina (Atankalama)» o solo el hotel.
+     *
+     * @param array{hotel_nombre: string, habitacion: array{numero: string, es_area: bool, es_prueba: bool}|null} $lugar
+     */
+    private static function textoLugar(array $lugar): string
+    {
+        $h = $lugar['habitacion'];
+        if ($h === null) {
+            return $lugar['hotel_nombre'];
+        }
+        return ($h['es_area'] ? 'el área ' : 'la pieza ') . $h['numero'] . ' (' . $lugar['hotel_nombre'] . ')';
     }
 
     /**
@@ -261,19 +451,65 @@ final class TicketService
     }
 
     /**
+     * La fila de un ticket para la pantalla: lo que guarda el ticket más el hotel, la pieza o el área,
+     * quién lo reportó y su responsable. v7.29: titulo_con_lugar = el tipo es un nodo de la clasificación
+     * de un hotel, así que el título ya dice dónde fue (los de antes conservan su línea hotel/pieza;
+     * sin fechas ni comparar textos, T16).
+     */
+    private const SQL_FILA = 'SELECT t.*, h.codigo AS hotel_codigo, h.nombre AS hotel_nombre,
+                       hab.numero AS habitacion_numero, hab.es_espacio_comun AS habitacion_es_area,
+                       CASE WHEN lo.hotel_id > 0 THEN 1 ELSE 0 END AS titulo_con_lugar,
+                       u.nombre AS levantado_por_nombre, ua.nombre AS asignado_a_nombre
+                  FROM #__tickets t
+                  JOIN #__hoteles h ON h.id = t.hotel_id
+             LEFT JOIN #__habitaciones hab ON hab.id = t.habitacion_id
+             LEFT JOIN #__listas_opciones lo ON lo.id = t.tipo_id
+                  JOIN #__usuarios u ON u.id = t.levantado_por
+             LEFT JOIN #__usuarios ua ON ua.id = t.asignado_a';
+
+    /**
+     * v7.29 (dec. 32): el ticket con los mismos campos que su fila en listar(), para el detalle que se
+     * abre desde un enlace o un push: antes llegaba sin quién lo reportó, la pieza ni el hotel.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function detalle(int $id): ?array
+    {
+        $ticket = $this->obtener($id);
+        $fila = Database::fetchOne(self::SQL_FILA . ' WHERE t.id = ?', [$id]);
+        if ($ticket === null || $fila === null) {
+            return null;
+        }
+        return $ticket->toArray() + self::camposDeFila($fila);
+    }
+
+    /**
+     * Los campos de pantalla de una fila (los que no son del ticket), con su tipo: MariaDB devuelve texto.
+     *
+     * @param array<string, mixed> $fila
+     * @return array{hotel_codigo: string, hotel_nombre: string, habitacion_numero: ?string, habitacion_es_area: bool,
+     *     titulo_con_lugar: bool, levantado_por_nombre: string, asignado_a_nombre: ?string}
+     */
+    private static function camposDeFila(array $fila): array
+    {
+        return [
+            'hotel_codigo' => (string) $fila['hotel_codigo'],
+            'hotel_nombre' => (string) $fila['hotel_nombre'],
+            'habitacion_numero' => $fila['habitacion_numero'] === null ? null : (string) $fila['habitacion_numero'],
+            'habitacion_es_area' => (int) ($fila['habitacion_es_area'] ?? 0) === 1,
+            'titulo_con_lugar' => (int) $fila['titulo_con_lugar'] === 1,
+            'levantado_por_nombre' => (string) $fila['levantado_por_nombre'],
+            'asignado_a_nombre' => $fila['asignado_a_nombre'] === null ? null : (string) $fila['asignado_a_nombre'],
+        ];
+    }
+
+    /**
      * @param array{hotel?: ?string, estado?: ?string, levantado_por?: ?int, asignado_a?: ?int, sin_asignar?: bool, incluir_prueba?: bool} $filtros
      * @return list<array<string, mixed>>
      */
     public function listar(array $filtros = []): array
     {
-        $sql = 'SELECT t.*, h.codigo AS hotel_codigo, hab.numero AS habitacion_numero,
-                       u.nombre AS levantado_por_nombre, ua.nombre AS asignado_a_nombre
-                  FROM #__tickets t
-                  JOIN #__hoteles h ON h.id = t.hotel_id
-             LEFT JOIN #__habitaciones hab ON hab.id = t.habitacion_id
-                  JOIN #__usuarios u ON u.id = t.levantado_por
-             LEFT JOIN #__usuarios ua ON ua.id = t.asignado_a
-                 WHERE 1=1';
+        $sql = self::SQL_FILA . ' WHERE 1=1';
         $params = [];
         $hotel = $filtros['hotel'] ?? null;
         if (is_string($hotel) && $hotel !== '' && $hotel !== 'ambos') {
@@ -283,10 +519,9 @@ final class TicketService
         $estado = $filtros['estado'] ?? null;
         if (is_string($estado) && $estado !== '') {
             if ($estado === Ticket::ESTADO_CERRADO) {
-                // El chip "Cerrados" de la UI agrupa resuelto+cerrado
-                $sql .= ' AND t.estado IN (?, ?)';
-                $params[] = Ticket::ESTADO_RESUELTO;
-                $params[] = Ticket::ESTADO_CERRADO;
+                // El chip "Cerrados" de la UI agrupa los con cierre (resuelto + cerrado)
+                $sql .= ' AND t.estado IN (' . implode(',', array_fill(0, count(Ticket::ESTADOS_CON_CIERRE), '?')) . ')';
+                array_push($params, ...Ticket::ESTADOS_CON_CIERRE);
             } else {
                 $sql .= ' AND t.estado = ?';
                 $params[] = $estado;
@@ -310,7 +545,7 @@ final class TicketService
         }
         // Complemento de asignado_a: los que todavía no tiene nadie
         if (($filtros['sin_asignar'] ?? false) === true) {
-            $sql .= ' AND t.asignado_a IS NULL AND NOT EXISTS (SELECT 1 FROM #__tickets_asignados ta WHERE ta.ticket_id = t.id)';
+            $sql .= ' AND ' . self::sqlSinResponsable('t');
         }
         // prioridad es VARCHAR ('baja'|'normal'|'alta'|'urgente'): un ORDER BY alfabético
         // dejaba 'alta' al final (después de 'baja'), no segunda tras 'urgente'. El CASE
@@ -351,6 +586,9 @@ final class TicketService
 
         foreach ($filas as &$f) {
             $tid = (int) $f['id'];
+            $f = self::camposDeFila($f) + $f;
+            // La clave de idempotencia es del navegador que creó el ticket: no viaja a otras pantallas.
+            unset($f['idempotency_key']);
             $f['responsables'] = $porTicket[$tid] ?? (
                 $f['asignado_a'] !== null ? [[
                     'id' => (int) $f['asignado_a'],
@@ -534,10 +772,18 @@ final class TicketService
             throw new TicketException('TICKET_CERRADO', 'No se puede cambiar el estado de un ticket cerrado.', 409);
         }
 
-        $resueltoAt = $ticket->resueltoAt;
-        if ($nuevoEstado === Ticket::ESTADO_RESUELTO && $ticket->resueltoAt === null) {
-            $resueltoAt = (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.v\Z');
-        }
+        // v7.29 (dec. 5 y 26): resuelto_at es la hora del cierre vigente, la que usan los reportes.
+        //  - reabrir (pasar a pendiente) lo limpia: el ticket ya no está cerrado;
+        //  - pasar a resuelto toma siempre la hora actual (también al volver a resolver);
+        //  - cerrar desde resuelto conserva la hora de la resolución (o la actual si faltaba);
+        //  - cerrar directo, desde un pendiente, toma la hora actual.
+        $ahora = (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.v\Z');
+        $resueltoAt = match (true) {
+            in_array($nuevoEstado, Ticket::ESTADOS_PENDIENTES, true) => null,
+            $nuevoEstado === Ticket::ESTADO_RESUELTO => $ahora,
+            $ticket->estado === Ticket::ESTADO_RESUELTO => $ticket->resueltoAt ?? $ahora,
+            default => $ahora,
+        };
 
         Database::execute(
             "UPDATE #__tickets
@@ -552,7 +798,7 @@ final class TicketService
             'desde' => $ticket->estado, 'hasta' => $nuevoEstado,
         ]);
 
-        if (in_array($nuevoEstado, [Ticket::ESTADO_RESUELTO, Ticket::ESTADO_CERRADO], true)) {
+        if (in_array($nuevoEstado, Ticket::ESTADOS_CON_CIERRE, true)) {
             $this->alertas->resolverPorDedupe(AlertaActiva::TIPO_TICKET_NUEVO, "ticket:{$ticketId}");
         }
 

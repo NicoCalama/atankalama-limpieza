@@ -25,10 +25,31 @@ final class TicketsController
     /** v7.9: largo máximo del comentario opcional al crear un ticket (mismo tope que el textarea). */
     public const MAX_COMENTARIO = 500;
 
+    /** v7.29 (T14): marca del modal por pasos. Un POST sin ella viene de una pantalla abierta antes del deploy. */
+    private const FORMULARIO = 'v729';
+
     public function __construct(
         private readonly TicketService $svc = new TicketService(),
         private readonly ImagenAdjuntoService $imagenes = new ImagenAdjuntoService(),
+        // v7.29: para que un test pueda contar las tareas diferidas (Novedades); en la app, null.
+        private readonly ?\Closure $deferir = null,
     ) {
+    }
+
+    /**
+     * GET /api/tickets/para-reportar (v7.29, dec. 18) — los hoteles y sus piezas y áreas para preguntar
+     * dónde fue. Con tickets.crear basta: así Aseo, Apoyo y Mantenimiento ya pueden elegir la pieza (antes
+     * /api/habitaciones les daba 403 sin avisar). Solo números y nombres, nada del huésped.
+     */
+    public function paraReportar(Request $request): Response
+    {
+        if ($request->usuario === null) {
+            return Response::error('NO_AUTENTICADO', 'No autenticado.', 401);
+        }
+        if (!$request->usuario->tienePermiso('tickets.crear')) {
+            return Response::error('PERMISO_INSUFICIENTE', 'No tienes permiso para reportar problemas.', 403);
+        }
+        return Response::ok($this->svc->paraReportar($request->usuario->tienePermiso(HabitacionesPrueba::PERMISO_VER)));
     }
 
     public function listar(Request $request): Response
@@ -86,7 +107,9 @@ final class TicketsController
         if (!$this->puedeVerTicket($request, $ticket)) {
             return Response::error('PERMISO_INSUFICIENTE', 'No puedes ver este ticket.', 403);
         }
-        return Response::ok(['ticket' => $ticket->toArray(), 'adjuntos' => $this->svc->adjuntosDe($id)]);
+        // v7.29 (dec. 32): los mismos campos que la fila de la lista, para que el detalle abierto desde un
+        // enlace o un push no salga sin quién lo reportó, la pieza ni el hotel.
+        return Response::ok(['ticket' => $this->svc->detalle($id) ?? $ticket->toArray(), 'adjuntos' => $this->svc->adjuntosDe($id)]);
     }
 
     /**
@@ -210,10 +233,15 @@ final class TicketsController
     }
 
     /**
-     * POST /api/tickets — multipart/form-data. Campos de texto: hotel_id, tipo_id (v7.4), comentario
-     * opcional (v7.9), prioridad, habitacion_id + fotos[] opcional (máx. 3).
-     * Si una foto falla al procesarse NO aborta la creación del ticket: es peor perder
-     * el reporte completo por un problema de imagen. Las fallidas van en adjuntos_fallidos.
+     * POST /api/tickets — multipart/form-data. Campos de texto: formulario=v729, hotel_id, habitacion_id
+     * (la pieza o el área si el lugar la pide), tipo_id (v7.29: el último nivel elegido de la clasificación
+     * del hotel), comentario opcional (v7.9), prioridad, idempotency_key + fotos[] opcional (máx. 3). El
+     * título lo arma el servidor: «Atan INN · Pieza 410 · Inodoro · Fuga de agua».
+     *
+     * Orden (v7.29): fotos de más → reintento (misma clave: devuelve el ticket ya creado sin validar otra
+     * vez) → formulario → validación y creación. Si una foto falla al procesarse NO aborta la creación del
+     * ticket: es peor perder el reporte completo por un problema de imagen. Las fallidas van en
+     * adjuntos_fallidos.
      */
     public function crear(Request $request): Response
     {
@@ -225,64 +253,10 @@ final class TicketsController
         if ($request->usuario === null) {
             return Response::error('NO_AUTENTICADO', 'No autenticado.', 401);
         }
-        $hotelId = $request->inputInt('hotel_id');
-        // v7.4 (gerencia, 10/10/2026: sin cuadros de texto): el problema se elige de la lista «ticket_tipo»
-        // (Ajustes → Checklists y listas) y su nombre es el título y la descripción del ticket. La foto
-        // sigue siendo opcional y es lo que explica un «Otro».
-        $tipoId = $request->inputInt('tipo_id');
-        if ($tipoId === null) {
-            return Response::error('OPCION_REQUERIDA', 'Elige el tipo de problema. Si no ves la lista, recarga la página.', 400);
-        }
-        try {
-            $titulo = $descripcion = (new ListasOpcionesService())->opcionActiva('ticket_tipo', $tipoId)['nombre'];
-        } catch (ListasOpcionesException $e) {
-            return Response::error($e->codigo, $e->getMessage(), $e->httpStatus);
-        }
-        // v7.9 (gerencia, 16/10/2026): comentario opcional en todo ticket, para que mantención sepa el detalle
-        // y llegue con lo necesario. Si viene, es la descripción (la ve mantención y viaja a novedades); si no,
-        // la descripción sigue siendo el nombre del tipo.
-        $comentario = $this->comentarioEscrito($request);
-        if (mb_strlen($comentario) > self::MAX_COMENTARIO) {
-            return $this->comentarioMuyLargo();
-        }
-        if ($comentario !== '') {
-            $descripcion = $comentario;
-        }
-        $prioridadSolicitada = $request->inputString('prioridad', Ticket::PRIORIDAD_NORMAL);
-        // Igual que asignado_a abajo: fijar la prioridad al crear (no la de por defecto)
-        // exige tickets.editar_prioridad. El resto de los roles reporta siempre en 'normal'
-        // y el triage lo hace después quien tenga el permiso.
-        $prioridad = $request->usuario->tienePermiso('tickets.editar_prioridad')
-            ? $prioridadSolicitada
-            : Ticket::PRIORIDAD_NORMAL;
-        $habitacionId = $request->inputInt('habitacion_id');
-        // Asignación inmediata al crear: soporta asignado_a (int), usuario_ids (array o csv), o grupo_rol (string)
-        $asignados = [];
-        if ($request->usuario->tienePermiso('tickets.ver_todos')) {
-            $inputAsignados = $request->input('usuario_ids') ?? $request->input('asignados_a');
-            if (is_array($inputAsignados)) {
-                $asignados = array_values(array_filter(array_map('intval', $inputAsignados), static fn(int $id) => $id > 0));
-            } elseif (is_string($inputAsignados) && $inputAsignados !== '') {
-                $asignados = array_values(array_filter(array_map('intval', explode(',', $inputAsignados)), static fn(int $id) => $id > 0));
-            } elseif (is_string($request->input('asignado_a')) && str_starts_with((string) $request->input('asignado_a'), 'grupo:')) {
-                $asignados = $this->svc->obtenerIdsPorRol(substr((string) $request->input('asignado_a'), 6));
-            } elseif ($request->inputString('grupo_rol') !== '') {
-                $asignados = $this->svc->obtenerIdsPorRol($request->inputString('grupo_rol'));
-            } elseif ($request->inputInt('asignado_a') !== null) {
-                $asignados = [$request->inputInt('asignado_a')];
-            }
-
-            if (!$request->usuario->tienePermiso('tickets.asignar_a_cualquier_perfil')) {
-                foreach ($asignados as $aid) {
-                    if ($aid !== $request->usuario->id && !$this->svc->esTrabajador($aid)) {
-                        return Response::error(
-                            'PERFIL_NO_ASIGNABLE',
-                            'Solo puedes asignar tickets a usuarios con perfil Aseo.',
-                            403
-                        );
-                    }
-                }
-            }
+        // Para todo POST, también un reintento: procesarArchivos() no tiene tope.
+        $archivos = $this->normalizarArchivos($_FILES['fotos'] ?? null);
+        if (count($archivos) > self::MAX_FOTOS) {
+            return Response::error('DEMASIADAS_FOTOS', 'Máximo ' . self::MAX_FOTOS . ' fotos por ticket.', 400);
         }
 
         // Fase 1 del plan de idempotencia: UUID generado por el cliente, uno por intento de
@@ -293,33 +267,95 @@ final class TicketsController
         if ($idempotencyKey === '' || strlen($idempotencyKey) > 64) {
             $idempotencyKey = null;
         }
-
-        if ($hotelId === null) {
-            return Response::error('PARAMETROS_INVALIDOS', 'hotel_id es requerido.', 400);
+        // v7.29: el reintento se reconoce ANTES de validar: si la lista cambió entre medio, igual recibe el
+        // ticket que ya se creó (y un error de validación no gasta la clave).
+        $ticket = $this->svc->buscarPorIdempotencia($idempotencyKey);
+        if ($ticket !== null && $ticket->levantadoPor !== $request->usuario->id) {
+            // La clave es de un ticket de otra persona: no es un reintento de este reporte. Antes se le
+            // devolvía ese ticket ajeno (y se le podían subir fotos); ahora se crea uno nuevo, sin clave.
+            $ticket = null;
+            $idempotencyKey = null;
         }
+        $esReintento = $ticket !== null;
+        $msInsertar = 0;
 
-        $archivos = $this->normalizarArchivos($_FILES['fotos'] ?? null);
-        if (count($archivos) > self::MAX_FOTOS) {
-            return Response::error('DEMASIADAS_FOTOS', 'Máximo ' . self::MAX_FOTOS . ' fotos por ticket.', 400);
-        }
+        if (!$esReintento) {
+            // v7.29 (T14): una pantalla abierta desde antes del deploy mostraría la lista nueva como si fuera
+            // plana y terminaría en errores sin salida.
+            if ($request->inputString('formulario') !== self::FORMULARIO) {
+                return Response::error('FORMULARIO_DESACTUALIZADO', 'La app se actualizó. Recarga la página para reportar.', 409);
+            }
+            $tipoId = $request->inputInt('tipo_id');
+            if ($tipoId === null) {
+                return Response::error('OPCION_REQUERIDA', 'Elige dónde fue el problema. Si no ves las opciones, recarga la página.', 400);
+            }
+            // v7.9 (gerencia, 16/10/2026): comentario opcional en todo ticket, para que mantención sepa el
+            // detalle y llegue con lo necesario. Si viene, es la descripción (la ve mantención y viaja a
+            // Novedades); si no, la descripción es el título.
+            $comentario = $this->comentarioEscrito($request);
+            if (mb_strlen($comentario) > self::MAX_COMENTARIO) {
+                return $this->comentarioMuyLargo();
+            }
+            $prioridadSolicitada = $request->inputString('prioridad', Ticket::PRIORIDAD_NORMAL);
+            // Igual que asignado_a abajo: fijar la prioridad al crear (no la de por defecto)
+            // exige tickets.editar_prioridad. El resto de los roles reporta siempre en 'normal'
+            // y el triage lo hace después quien tenga el permiso.
+            $prioridad = $request->usuario->tienePermiso('tickets.editar_prioridad')
+                ? $prioridadSolicitada
+                : Ticket::PRIORIDAD_NORMAL;
+            // Asignación inmediata al crear: soporta asignado_a (int), usuario_ids (array o csv), o grupo_rol (string)
+            $asignados = [];
+            if ($request->usuario->tienePermiso('tickets.ver_todos')) {
+                $inputAsignados = $request->input('usuario_ids') ?? $request->input('asignados_a');
+                if (is_array($inputAsignados)) {
+                    $asignados = array_values(array_filter(array_map('intval', $inputAsignados), static fn(int $id) => $id > 0));
+                } elseif (is_string($inputAsignados) && $inputAsignados !== '') {
+                    $asignados = array_values(array_filter(array_map('intval', explode(',', $inputAsignados)), static fn(int $id) => $id > 0));
+                } elseif (is_string($request->input('asignado_a')) && str_starts_with((string) $request->input('asignado_a'), 'grupo:')) {
+                    $asignados = $this->svc->obtenerIdsPorRol(substr((string) $request->input('asignado_a'), 6));
+                } elseif ($request->inputString('grupo_rol') !== '') {
+                    $asignados = $this->svc->obtenerIdsPorRol($request->inputString('grupo_rol'));
+                } elseif ($request->inputInt('asignado_a') !== null) {
+                    $asignados = [$request->inputInt('asignado_a')];
+                }
 
-        $tInsertar = microtime(true);
-        try {
-            $ticket = $this->svc->crear(
-                hotelId: $hotelId,
-                titulo: $titulo,
-                descripcion: $descripcion,
-                prioridad: $prioridad,
-                levantadoPor: $request->usuario->id,
-                habitacionId: $habitacionId,
-                idempotencyKey: $idempotencyKey,
-                asignadoA: $asignados !== [] ? $asignados : null,
-                tipoId: $tipoId,
-            );
-        } catch (TicketException $e) {
-            return Response::error($e->codigo, $e->getMessage(), $e->httpStatus);
+                if (!$request->usuario->tienePermiso('tickets.asignar_a_cualquier_perfil')) {
+                    foreach ($asignados as $aid) {
+                        if ($aid !== $request->usuario->id && !$this->svc->esTrabajador($aid)) {
+                            return Response::error(
+                                'PERFIL_NO_ASIGNABLE',
+                                'Solo puedes asignar tickets a usuarios con perfil Aseo.',
+                                403
+                            );
+                        }
+                    }
+                }
+            }
+
+            $hotelId = $request->inputInt('hotel_id');
+            if ($hotelId === null) {
+                return Response::error('PARAMETROS_INVALIDOS', 'hotel_id es requerido.', 400);
+            }
+
+            $tInsertar = microtime(true);
+            try {
+                // titulo null: lo arma el servicio desde la clasificación (dec. 21).
+                $ticket = $this->svc->crear(
+                    hotelId: $hotelId,
+                    titulo: null,
+                    descripcion: $comentario,
+                    prioridad: $prioridad,
+                    levantadoPor: $request->usuario->id,
+                    habitacionId: $request->inputInt('habitacion_id'),
+                    idempotencyKey: $idempotencyKey,
+                    asignadoA: $asignados !== [] ? $asignados : null,
+                    tipoId: $tipoId,
+                );
+            } catch (TicketException $e) {
+                return Response::error($e->codigo, $e->getMessage(), $e->httpStatus);
+            }
+            $msInsertar = (int) round((microtime(true) - $tInsertar) * 1000);
         }
-        $msInsertar = (int) round((microtime(true) - $tInsertar) * 1000);
 
         $tFotos = microtime(true);
         // Si esto es un reintento (misma idempotency_key) y el intento anterior ya alcanzó
@@ -339,10 +375,14 @@ final class TicketsController
         // hasta 20s de timeout (NovedadesSyncService::enviar) — el trabajador no debe
         // esperar eso para recibir la confirmación del ticket. Sigue incluyendo las fotos
         // recién procesadas igual que antes, solo corre después de responder.
-        $ticketId = $ticket->id;
-        $this->deferir(function () use ($ticketId): void {
-            $this->svc->notificarCreacionANovedades($ticketId);
-        });
+        // v7.29: solo la primera vez. Antes un reintento con la misma clave volvía a sincronizar y
+        // duplicaba la novedad (sincronizar() no mira novedad_id).
+        if (!$esReintento) {
+            $ticketId = $ticket->id;
+            $this->deferir(function () use ($ticketId): void {
+                $this->svc->notificarCreacionANovedades($ticketId);
+            });
+        }
 
         $datosTiming = [
             'ticket_id' => $ticket->id,
@@ -542,10 +582,14 @@ final class TicketsController
         // responsables del ticket (no solo el primero) puede pasarlo a 'en_progreso' (lo toma,
         // ver tomar() en tickets.js) o 'resuelto' (hizo el trabajo) — pero cerrar (con
         // evidencia) o reabrir queda para quien gestiona.
+        // v7.29 (dec. 33): y solo sobre un ticket pendiente. Antes un responsable podía mandar resuelto →
+        // en_progreso por la API, que es reabrir (la pantalla no ofrece ese botón), y quedarse con el
+        // crédito del «resuelto» de otro. Repetir el mismo estado sigue respondiendo bien (doble toque).
         $puedeGestionarTodo = $request->usuario->tienePermiso('tickets.ver_todos');
         $esSuTicketAsignado = !$puedeGestionarTodo
             && self::esResponsable($ticketActual, $request->usuario->id)
-            && in_array($estado, [Ticket::ESTADO_EN_PROGRESO, Ticket::ESTADO_RESUELTO], true);
+            && in_array($estado, [Ticket::ESTADO_EN_PROGRESO, Ticket::ESTADO_RESUELTO], true)
+            && (in_array($ticketActual->estado, Ticket::ESTADOS_PENDIENTES, true) || $ticketActual->estado === $estado);
         if (!$puedeGestionarTodo && !$esSuTicketAsignado) {
             return Response::error('PERMISO_INSUFICIENTE', 'No tienes permiso para cambiar el estado de este ticket.', 403);
         }
@@ -579,6 +623,10 @@ final class TicketsController
      */
     private function deferir(callable $fn): void
     {
+        if ($this->deferir !== null) {
+            ($this->deferir)($fn);
+            return;
+        }
         ignore_user_abort(true);
         register_shutdown_function(function () use ($fn): void {
             if (function_exists('fastcgi_finish_request')) {

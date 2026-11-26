@@ -14,13 +14,16 @@ Las **secciones internas** se filtran por permisos específicos. Un usuario con 
 
 **Cómo se llega (v7.28, pedido del 16/11/2026 y Nicolás, 17/11/2026):** Reportes salió de Ajustes (§2.2) y tiene su
 propio acceso.
-- **Menú lateral (escritorio):** ítem «Reportes» (con `reportes.ver`) que se despliega en **RRHH** (`/reportes`, la
-  pantalla de siempre) y **Operaciones** (`/reportes/operaciones`, parte con Toallas); queda abierto si estás en una
-  de las dos. «Ajustes» sigue como ítem propio, al final.
+- **Menú lateral (escritorio):** ítem «Reportes» (con `reportes.ver` **o**, desde la v7.29, `reportes.ver_tickets`)
+  que se despliega en **RRHH** (`/reportes`, la pantalla de siempre, solo con `reportes.ver`) y **Operaciones**
+  (`/reportes/operaciones`: pestaña Toallas con `reportes.ver` y pestaña Tickets con `reportes.ver_tickets`); queda
+  abierto si estás en una de las dos. Con solo `reportes.ver_tickets`, «Reportes» lleva directo a Operaciones.
+  «Ajustes» sigue como ítem propio, al final.
 - **Barra de abajo (celular):** nombres cortos **«Piezas»**, **«Inspec.»** y **«Asignar»** (el menú lateral y el
-  título de cada pantalla siguen con el nombre completo). Con `reportes.ver`, el último botón es **«Más»** (ícono +),
-  que abre la lista **Reportes · RRHH**, **Reportes · Operaciones** y **Ajustes** (así Supervisora y Admin quedan
-  con 7 botones + Salir). Sin `reportes.ver`, «Ajustes» sigue como botón directo.
+  título de cada pantalla siguen con el nombre completo). Con cualquiera de los dos permisos de reportes, el último
+  botón es **«Más»** (ícono +), que abre la lista **Reportes · RRHH** (solo con `reportes.ver`), **Reportes ·
+  Operaciones** (su detalle dice «Toallas», «Tickets» o «Toallas y tickets», según lo que se ve) y **Ajustes** (así
+  Supervisora y Admin quedan con 7 botones + Salir). Sin ninguno de los dos, «Ajustes» sigue como botón directo.
 
 ---
 
@@ -53,7 +56,8 @@ Header común: breadcrumb "Ajustes > {sección}", botón volver (móvil).
 
 **Reportes ya no está en Ajustes (v7.28, pedido del 16/11/2026):** hasta la v7.27 la lista de Ajustes tenía una
 tarjeta «Reportes» (con `reportes.ver`). Salió a su propio ítem del menú y se divide en RRHH y Operaciones (ver §1).
-El permiso no cambia: `reportes.ver` sigue abriendo las dos pantallas.
+El permiso no cambia: `reportes.ver` sigue abriendo las dos pantallas. Desde la v7.29, `reportes.ver_tickets` abre
+además Operaciones con su pestaña Tickets; sin ninguno de los dos, `/reportes/operaciones` redirige a `/home`.
 
 ### 2.3 Listas de selección (v7.3)
 
@@ -71,7 +75,7 @@ otro rol desde Roles y permisos).
 | `saltar` | Trabajadora | «No puedo limpiarla / terminarla ahora» | `audit_log` y la alerta P2 (`motivo` + `opcion_id`) |
 | `no_recepcion` | Recepción | NO de la inspección pre-entrega | `revisiones_entrega.motivo_id` (tabla propia `motivos_revision_entrega`) |
 | `nota_recepcion` (v7.4) | Recepción | Mensaje a la mucama (detalle de la pieza y menú de Habitaciones); **se pueden elegir varias** | `habitaciones.nota_recepcion` (los nombres unidos con « · ») |
-| `ticket_tipo` (v7.4) | Quien reporta | Tipo de problema al crear un ticket (reemplaza la descripción escrita) | `tickets.tipo_id` + el nombre como título y descripción |
+| `ticket_tipo` (v7.4; v7.29 «Clasificación de problemas», un árbol por hotel, ver abajo) | Quien reporta | Al reportar un problema: el lugar, dónde fue y qué pasó (opcional) | `tickets.tipo_id` (el último nivel elegido) + el título armado «Hotel · Lugar · Dónde · Qué pasó»; sin comentario, el título es también la descripción |
 | `ticket_respuesta` (v7.4) | Quien atiende | Respuesta al comentar un ticket; desde la v7.19 se le puede sumar texto | `tickets_comentarios.comentario` (el nombre, o «nombre: texto») |
 
 **Aprobar con observación no tiene lista:** la observación son las casillas que la supervisora desmarca (decisión
@@ -83,10 +87,12 @@ ordenar, lápiz para renombrar, interruptor para activar/desactivar, «+ Agregar
 como los verá quien elige. Todo se guarda al instante.
 
 **Reglas** (`Services\ListasOpcionesService`):
-- Nombre de 2 a 60 caracteres; sin duplicados en la misma lista (sin distinguir mayúsculas ni tildes, en PHP).
-- **No se borran**: se desactivan y el historial las conserva. Cada lista conserva **al menos una activa**
-  (409 `ULTIMA_OPCION_ACTIVA`).
-- Ordenar exige mandar todas las opciones de la lista (409 `ORDEN_DESACTUALIZADO` si cambió entre medio).
+- Nombre de 2 a 60 caracteres (40 en la clasificación de problemas); sin duplicados en la misma lista (sin
+  distinguir mayúsculas ni tildes, en PHP; en la clasificación, solo entre hermanos).
+- **No se borran**: se desactivan y el historial las conserva. Cada lista plana conserva **al menos una activa**
+  (409 `ULTIMA_OPCION_ACTIVA`); la clasificación de problemas no tiene esa regla (ver abajo).
+- Ordenar exige mandar todas las opciones de la lista (409 `ORDEN_DESACTUALIZADO` si cambió entre medio); en la
+  clasificación, todos los hermanos del nivel abierto.
 - Las acciones validan que la opción siga activa (400 `OPCION_INVALIDA`) y sin opción responden 400
   `OPCION_REQUERIDA`. En el rechazo, saltar y reasignar se guarda el **nombre** tal como se vio: renombrar después
   no cambia el historial (en el NO de Recepción sí, porque guarda el id, como desde la v7).
@@ -94,6 +100,50 @@ como los verá quien elige. Todo se guarda al instante.
   pueden renombrar o desactivar.
 
 Endpoints en [api-endpoints.md](api-endpoints.md) §18b.
+
+#### 2.3.1 Clasificación de problemas por hotel (v7.29)
+
+La lista `ticket_tipo` dejó de ser plana: es la **«Clasificación de problemas»**, un árbol aparte **por hotel**
+(decisiones de la v7.29 en `build/decisiones-v729.md`, 13 a 24). Cómo se usa al reportar, el título y los reportes:
+[tickets.md](tickets.md) §5.1 y §9.
+
+- **Niveles:** **Lugar › Dónde › Qué pasó.** «Qué pasó» es el último y es opcional al reportar: agregar algo debajo
+  de un Qué pasó da 400 `NIVEL_MAXIMO`. «Dónde» es la cosa concreta (cama, ducha, inodoro…); baño y habitación no
+  son un nivel. El número de pieza y el nombre del área común tampoco son niveles: los pide el lugar.
+- **Un hotel, una lista.** Arriba del editor se elige el hotel, que se ve en grande; se edita su lista entera. Lo
+  común queda repetido en cada hotel. Quien tiene `listas.editar` edita las listas de **todos** los hoteles. La
+  lista inicial es la misma para los dos (`database/seeds/ticket_tipo_arbol.php`: «Pieza», «Áreas comunes»,
+  «Recepción» y «Otro lugar», con sus dónde y qué pasó). No hay «copiar de otro hotel»: un hotel nuevo se siembra en
+  su deploy (`scripts/migrate-add-clasificacion-tickets.php --hotel=<codigo>`); mientras tanto el editor dice «Este
+  hotel todavía no tiene su lista» y no ofrece «Agregar».
+- **Navegación:** «Abrir» baja un nivel (Lugar → Dónde → Qué pasó); las migas y «Volver» (44 px) suben. «Así lo ve»
+  muestra los botones de ese nivel tal como aparecen al reportar, con la pregunta del nivel («¿En qué lugar?»,
+  «¿Dónde?», «¿Qué pasó? (opcional)») y solo lo que de verdad se ve.
+- **Lugares fijos «Pieza» y «Áreas comunes»** en cada hotel. «Pieza» pide el número de pieza y «Áreas comunes»
+  pide cuál área común del hotel. Llevan el distintivo **«Pide el número de pieza»** o **«Pide el área»**. Se pueden
+  renombrar y ordenar, pero no desactivar (409 `LUGAR_FIJO`; el interruptor sale gris y avisa). La marca (`pide`) no
+  se edita desde la app: solo la pone la siembra, así que un lugar agregado a mano nunca pide pieza ni área.
+- **Nombres:** de 2 a **40 caracteres**, únicos **entre hermanos** (el mismo padre en el mismo hotel), sin
+  distinguir mayúsculas ni tildes (409 `OPCION_DUPLICADA`, «en este nivel»). El mismo nombre puede repetirse en
+  otro lugar o en otro hotel.
+- **«Otro»** va solo en Lugar («Otro lugar») y en Dónde («Otro»). En Qué pasó no se puede crear ni **renombrar** una
+  opción a «Otro» (400 `OTRO_EN_QUE_PASO`; se compara sin tildes, mayúsculas ni signos): ese nivel es opcional y
+  quien no encuentra el detalle lo deja vacío.
+- **Sin «al menos una activa».** Se puede apagar el último dónde de un lugar. El editor avisa: un lugar sin dónde
+  activos lleva «Sin «dónde» activos: no aparece al reportar», y al abrir algo que está bajo una opción apagada sale
+  «Está dentro de algo apagado: lo de este nivel no aparece al reportar». Lo que se ve al reportar lo define una sola
+  función (`ListasOpcionesService::nodos()`): activo él y todo lo de arriba y, si es un lugar, con algún dónde
+  activo.
+- **No se borra ni se mueve de rama**: solo renombrar, agregar, activar/desactivar y ordenar. Sin buscador.
+- **«Clasificación anterior»:** las opciones de la lista plana de antes (v7.4 a v7.28) cuelgan, apagadas y con su
+  mismo id, de esta raíz común (sin hotel). Es de **solo lectura**: no aparece en el editor ni al reportar, y la API
+  no la deja tocar (renombrar o apagar da 404 `OPCION_NO_ENCONTRADA`, agregar debajo 400 `PADRE_INVALIDO`, ordenarla
+  409 `ORDEN_DESACTUALIZADO`). Los tickets viejos la conservan y en Reportes salen en la fila «Clasificación
+  anterior». Una base nueva no la tiene.
+- **Renombrar no cambia los títulos ya guardados:** el título del ticket se arma al crearlo y queda escrito. Los
+  reportes, en cambio, leen el nombre actual de la opción.
+- **Reportes con los dos hoteles juntos agrupan por nombre** (sin tildes ni mayúsculas). Si un hotel renombra un
+  lugar que el otro tiene igual (por ejemplo «Recepción» → «Mesón»), al juntar hoteles sale como **fila aparte**.
 
 ### 2.4 Sábanas por pieza: opciones «Cada N días» (v7.28)
 
@@ -158,13 +208,34 @@ Toda edición de permisos pasa por el backend que valida:
 
 Permiso: `alertas.configurar_umbrales`.
 
-UI: formulario con los campos de `alertas_config`:
+UI (`views/ajustes-alertas.php`): formulario con los campos de `alertas_config`. Cada campo muestra su default al
+lado y se resalta en amarillo si se cambió y no se ha guardado. Los defaults viven en
+`AlertasService::CONFIG_DEFAULTS` (sin SQL: una clave sin fila en la tabla usa su default).
+
+Alertas predictivas:
 - `margen_seguridad_minutos` (input número, default 15).
 - `fin_turno_anticipo_minutos` (default 30).
 - `recalculo_intervalo_minutos` (default 15).
 - `tiempo_fallback_nueva_habitacion` (default 30).
 
-Botón "Guardar" → PUT `/api/alertas/config`.
+Reportes · comparación con el grupo (ficha de KPIs, ver [kpis-sueldos.md](kpis-sueldos.md)):
+- `reportes_sigma_amarillo` (default 1 σ): hasta esto de desviación = en línea; entre esto y el rojo = atención.
+- `reportes_sigma_rojo` (default 2 σ): más que esto, del lado malo = fuera de rango.
+- `reportes_min_datos` (default 10 piezas): con menos piezas en el período no hay semáforo ni se entra al promedio.
+- `reportes_meta_cobertura` (default 90 %, máx. 100): cobertura de inspección objetivo de la sección Supervisora.
+- `reportes_meta_rechazo` (default 5 %, máx. 100): rechazo máximo aceptable de la sección.
+- `reportes_meta_aprobacion` (default 95 %, máx. 100): aprobación a la primera objetivo de la sección.
+
+Reportes · tickets (v7.29, Reportes → Operaciones → Tickets, ver [tickets.md](tickets.md) §9):
+- `reportes_tickets_alza_pct` (default 50 %, mínimo 1): «▲ Alza» en el comparativo cuando los tickets por día suben
+  al menos este % contra el período anterior. También marca el alza en el correo de resumen.
+- `reportes_tickets_min_muestra` (default 5 tickets, mínimo 1): con menos tickets en el período anterior no se
+  compara («sin base para comparar»). Es la misma muestra mínima de «pocos datos» (hotel × lugar y por persona) y de
+  «Reincidente» (por pieza o área).
+
+Botón "Guardar" → PUT `/api/alertas/config` `{config: {clave: valor}}`. Solo acepta las claves de esta pantalla
+(400 `CLAVE_INVALIDA`) y enteros de 0 a 1000 (de 1 a 1000 en `recalculo_intervalo_minutos`,
+`tiempo_fallback_nueva_habitacion` y las dos de tickets; si no, 400 `VALOR_INVALIDO`).
 
 Al guardar, se dispara recálculo inmediato de alertas predictivas.
 

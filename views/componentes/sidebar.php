@@ -81,17 +81,21 @@ if ($usuario->tieneAlgunPermiso(['tickets.ver_propios', 'tickets.ver_todos'])) {
 }
 
 // v7.28 (pedido del 16/11/2026): Reportes sale de Ajustes a su propio ítem, que despliega RRHH y Operaciones.
-// Usuarios e Importar turnos siguen en /ajustes.
-if ($usuario->tienePermiso('reportes.ver')) {
+// Usuarios e Importar turnos siguen en /ajustes. v7.29: Operaciones también se abre con reportes.ver_tickets
+// (pestaña Tickets); RRHH sigue solo con reportes.ver.
+if ($usuario->tieneAlgunPermiso(['reportes.ver', 'reportes.ver_tickets'])) {
+    $verRrhh = $usuario->tienePermiso('reportes.ver');
+    $hijos = [];
+    if ($verRrhh) {
+        $hijos[] = ['ruta' => '/reportes', 'label' => 'RRHH', 'activo' => $rutaActual === '/reportes'];
+    }
+    $hijos[] = ['ruta' => '/reportes/operaciones', 'label' => 'Operaciones', 'activo' => str_starts_with($rutaActual, '/reportes/operaciones')];
     $items[] = [
-        'ruta' => '/reportes',
+        'ruta' => $verRrhh ? '/reportes' : '/reportes/operaciones',
         'icono' => 'bar-chart-3',
         'label' => 'Reportes',
         'activo' => str_starts_with($rutaActual, '/reportes'),
-        'hijos' => [
-            ['ruta' => '/reportes', 'label' => 'RRHH', 'activo' => $rutaActual === '/reportes'],
-            ['ruta' => '/reportes/operaciones', 'label' => 'Operaciones', 'activo' => str_starts_with($rutaActual, '/reportes/operaciones')],
-        ],
+        'hijos' => $hijos,
     ];
 }
 

@@ -135,6 +135,25 @@ final class ListasOpcionesServiceTest extends TestCase
         $this->assertSame(['lista' => 'area_apoyo', 'activas' => 5, 'total' => 5], $resumen['area_apoyo'], 'v7.16');
     }
 
+    /**
+     * v7.29: las listas planas conservan su forma (también la del NO de Recepción, en su propia tabla) aunque
+     * listas_opciones sume hotel, padre y marca; la clasificación de tickets va aparte y su resumen trae los
+     * hoteles.
+     */
+    public function testLasListasPlanasConservanSuFormaYElResumenTraeLosHoteles(): void
+    {
+        foreach (['rechazo', 'no_recepcion'] as $lista) {
+            foreach ($this->svc->listar($lista, false) as $opcion) {
+                $this->assertSame(['id', 'nombre', 'activo', 'orden'], array_keys($opcion), $lista);
+            }
+        }
+        Database::execute("INSERT INTO hoteles (codigo, nombre) VALUES ('hotel_a', 'Hotel A')");
+        TestDatabase::sembrarClasificacion();
+        $resumen = array_column($this->svc->resumen(), null, 'lista');
+        $this->assertSame([['id' => 1, 'nombre' => 'Hotel A', 'lugares' => 4]], $resumen['ticket_tipo']['hoteles']);
+        $this->assertSame(['lista' => 'rechazo', 'activas' => 8, 'total' => 8], $resumen['rechazo']);
+    }
+
     /** v7.4: el mensaje a la mucama admite varias opciones; se devuelven en el orden de la lista y sin repetir. */
     public function testNombresActivosDeVariasOpciones(): void
     {

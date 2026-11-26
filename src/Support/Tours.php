@@ -378,7 +378,7 @@ final class Tours
                     // ── 4. Avisar una avería sin abandonar la limpieza. ──
                     [
                         'id'        => 'reportar',
-                        'v'         => 1,
+                        'v'         => 2,
                         'titulo'    => 'Reportar un problema',
                         'pregunta'  => '¿Cómo aviso una avería de la pieza?',
                         'capacidad' => 'tickets.crear',
@@ -387,7 +387,7 @@ final class Tours
                             [
                                 'sel'    => '[data-tour="hab.reportar"]',
                                 'titulo' => 'Deja constancia de la avería',
-                                'texto'  => 'Con «Reportar un problema» avisas una avería de esta pieza (algo roto, algo que falta). Puedes sumar un comentario y fotos para que mantención llegue con lo necesario.',
+                                'texto'  => 'Con «Reportar un problema» el hotel y esta pieza (o esta área) ya vienen puestos: eliges dónde fue y, si quieres, qué pasó. Puedes sumar un comentario y hasta 3 fotos.',
                             ],
                         ],
                     ],
@@ -709,7 +709,7 @@ final class Tours
                     // ── 1. Reportar. ──
                     [
                         'id'        => 'reportar',
-                        'v'         => 1,
+                        'v'         => 2,
                         'titulo'    => 'Reportar un problema',
                         'pregunta'  => '¿Cómo aviso una avería?',
                         'capacidad' => 'tickets.crear',
@@ -718,7 +718,7 @@ final class Tours
                             [
                                 'sel'    => '[data-tour="tk.nuevo"]',
                                 'titulo' => 'Deja constancia de la avería',
-                                'texto'  => 'Con «Nuevo» reportas un problema de mantención (una avería, algo roto). Puedes sumar un comentario y hasta 3 fotos para que sepan qué llevar.',
+                                'texto'  => 'Con «Nuevo» eliges el hotel, el lugar (una pieza, un área común u otro), dónde fue y, si quieres, qué pasó. Puedes sumar un comentario y hasta 3 fotos.',
                             ],
                         ],
                     ],
@@ -793,7 +793,7 @@ final class Tours
                     // ── 1. Reportar una avería. ──
                     [
                         'id'        => 'reportar',
-                        'v'         => 1,
+                        'v'         => 2,
                         'titulo'    => 'Reportar un problema',
                         'pregunta'  => '¿Cómo aviso una avería?',
                         'capacidad' => 'tickets.crear',
@@ -802,7 +802,7 @@ final class Tours
                             [
                                 'sel'    => '[data-tour="tk.nuevo"]',
                                 'titulo' => 'Deja constancia de la avería',
-                                'texto'  => 'Con «Nuevo» reportas un problema de mantención (algo roto, algo que falta). Puedes sumar un comentario y hasta 3 fotos para que sepan qué llevar.',
+                                'texto'  => 'Con «Nuevo» eliges el hotel, el lugar (una pieza, un área común u otro), dónde fue y, si quieres, qué pasó. Puedes sumar un comentario y hasta 3 fotos.',
                             ],
                         ],
                     ],
@@ -1034,7 +1034,7 @@ final class Tours
                     // ── 3. Reportar un problema. Solo si puede crear tickets. ──
                     [
                         'id'        => 'reportar',
-                        'v'         => 1,
+                        'v'         => 2,
                         'titulo'    => 'Reportar un problema',
                         'pregunta'  => '¿Cómo aviso una avería?',
                         'capacidad' => 'tickets.crear',
@@ -1043,7 +1043,7 @@ final class Tours
                             [
                                 'sel'    => '[data-tour="htr.reportar"]',
                                 'titulo' => 'Algo roto o que falta',
-                                'texto'  => 'Si algo está roto o necesita mantención, toca «Reportar un problema». Se crea un ticket para que lo revisen.',
+                                'texto'  => 'Toca «Reportar un problema»: viene puesta tu pieza en curso (o la próxima) y eliges dónde fue y, si quieres, qué pasó. Si fue en otra pieza, la cambias arriba.',
                             ],
                         ],
                     ],
@@ -1430,23 +1430,26 @@ final class Tours
                     ],
                     [
                         // v7.3 (gerencia, 10/10/2026): listas de selección, sin cuadros de texto.
-                        'id' => 'listas', 'v' => 2,
+                        'id' => 'listas', 'v' => 3,
                         'capacidad' => 'listas.editar',
                         'titulo' => 'Listas para elegir',
                         'pregunta' => '¿Cómo cambio las opciones de rechazar o saltar?',
                         'requiere' => [],
                         'pasos' => [
                             ['sel' => '[data-tour="ajc.pestanas"]', 'titulo' => 'Las pestañas',
-                             'texto' => '«Checklists» tiene los ítems y créditos de cada tipo. «Listas» tiene las opciones que se eligen en vez de escribir: rechazar, reasignar, saltar, las áreas de Cambio Tarea, Recepción y tickets.'],
+                             'texto' => '«Checklists» tiene los ítems y créditos de cada tipo. «Listas» tiene las opciones que se eligen en vez de escribir: rechazar, reasignar, saltar, Cambio Tarea, Recepción y los problemas de cada hotel.'],
                             ['sel' => '[data-tour="lst.tarjetas"]', 'titulo' => 'Una tarjeta por acción',
                              'modo' => 'dialogo', 'abrir' => 'Toca la pestaña «Listas» y la ayuda sigue sola.',
                              'texto' => 'Cada tarjeta dice quién usa la lista y cuándo, y cuántas opciones tiene activas. Tócala para editarla.'],
                             ['sel' => '[data-tour="lst.opciones"]', 'titulo' => 'Ordena, renombra o apaga',
                              'modo' => 'dialogo', 'abrir' => 'Abre una lista y la ayuda sigue sola.',
-                             'texto' => 'Las flechas cambian el orden, el lápiz el nombre y el interruptor apaga la opción. Una opción apagada sale de la lista pero queda en el historial, y cada lista conserva al menos una.'],
+                             'texto' => 'Las flechas cambian el orden, el lápiz el nombre y el interruptor apaga la opción. Una opción apagada sale de la lista pero queda en el historial. En los tickets, «Pieza» y «Áreas comunes» no se apagan.'],
                             ['sel' => '[data-tour="lst.nueva"]', 'titulo' => 'Agrega una opción',
                              'modo' => 'dialogo',
                              'texto' => 'Escribe la opción tal como la verá quien elige y toca «Agregar». Abajo, «Así lo ve» muestra los botones en el orden en que aparecen.'],
+                            ['sel' => '[data-tour="lst.hotel"]', 'titulo' => 'Lista de cada hotel',
+                             'modo' => 'dialogo', 'abrir' => 'Abre «Clasificación de problemas» y la ayuda sigue sola.',
+                             'texto' => 'La clasificación de tickets va por hotel: elige el hotel arriba y edita su lista. «Abrir» baja a Dónde y a Qué pasó, y las migas te devuelven.'],
                         ],
                     ],
                 ],
@@ -1460,15 +1463,15 @@ final class Tours
                 'capacidad' => 'alertas.configurar_umbrales',
                 'recorridos' => [
                     [
-                        'id' => 'ajustar', 'v' => 1,
+                        'id' => 'ajustar', 'v' => 2,
                         'titulo' => 'Ajustar los umbrales',
                         'pregunta' => '¿Cómo cambio los umbrales de las alertas?',
                         'requiere' => [],
                         'pasos' => [
                             ['sel' => '[data-tour="alt.explicacion"]', 'titulo' => 'Qué controlan estos valores',
-                             'texto' => 'Estos minutos definen cuándo saltan las alertas predictivas, como la de «trabajador en riesgo». Si los subes o bajas, cambias qué tan pronto avisa el sistema.'],
-                            ['sel' => '[data-tour="alt.campos"]', 'titulo' => 'Los cuatro valores',
-                             'texto' => 'Cada valor es un tiempo en minutos y trae su «default» al lado. Si cambias uno, el campo se resalta en amarillo para que veas qué tocaste antes de guardar.'],
+                             'texto' => 'Arriba van los minutos que deciden cuándo saltan las alertas predictivas, como «trabajador en riesgo». Abajo, los umbrales de Reportes, como el alza de tickets y su muestra mínima.'],
+                            ['sel' => '[data-tour="alt.campos"]', 'titulo' => 'Los valores',
+                             'texto' => 'Cada campo trae su «default» al lado. Si cambias uno, se resalta en amarillo para que veas qué tocaste antes de guardar.'],
                             ['sel' => '[data-tour="alt.cambios"]', 'titulo' => 'Cambios sin guardar',
                              'texto' => 'Cuando editas algo aparece este aviso con el número de «cambios sin guardar». Es solo un recordatorio: todavía no se aplicó nada.'],
                             ['sel' => '[data-tour="alt.acciones"]', 'titulo' => 'Guardar o descartar',

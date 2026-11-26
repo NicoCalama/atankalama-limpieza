@@ -105,7 +105,31 @@ sábanas de cada propiedad **NO** se exponen por la API (se replican del lado nu
   Así la cadencia se cambia desde la app **sin tocar el crontab**. Las syncs con `error` no
   throttlean: el siguiente tick reintenta.
 - **Crontab recomendado (cPanel):** `*/10 * * * * php /ruta/al/proyecto/scripts/sync-cloudbeds.php`
-- **Flags:** `--force` salta el throttle; `--hotel=<codigo>` sincroniza una sola propiedad.
+- **Flags:** `--force` salta el throttle; `--hotel=<codigo>` sincroniza una sola propiedad;
+  `--fecha=AAAA-MM-DD` y `--hora=HH:MM` simulan el día y la hora (solo para probar los trabajos de abajo).
+- **Lo que corre en CADA tick, antes del throttle** (no depende de Cloudbeds ni de que toque sincronizar;
+  cada uno va en su propio `try`: si falla, se avisa por stderr como «no crítico» y el tick sigue):
+  1. **Nocheros:** las marcas vencidas vuelven a Día en cualquier pasada, y desde la «hora de la tarde»
+     de Ajustes (16:00 por defecto) corre el barrido que revierte a sucia las piezas Día/Noche terminadas
+     (ver §4.x y `docs/nocheros.md`).
+  2. **Aviso de nocheros por vencer (v6.17):** desde las 08:00, si hay marcas que vencen hoy, una
+     notificación por persona y por día (ver §4.x); las pasadas siguientes no repiten.
+  3. **Recordatorio de tickets a mantención (v7.22):** entre las 08:00 y las 12:00, una notificación por
+     persona y por día a quienes tienen `tickets.aviso_mantencion` y algo pendiente (propio o sin
+     responsable); las pasadas siguientes no repiten (ver `docs/tickets.md` §6.2).
+  4. **Resumen de tickets por correo (v7.29):** el **semanal** sale los **lunes desde las 08:00**, sobre
+     lunes a domingo de la semana anterior; el **mensual**, el **día 1 desde las 08:00**, sobre el mes
+     anterior (un lunes 1 salen los dos). Va a quienes tienen `reportes.recibir_tickets_correo` y correo
+     registrado (contenido en `docs/privacidad.md` §5.3). Para no repetir usa dos marcas en
+     `cloudbeds_config`: **`tickets_correo_semana`** (el lunes de la última semana enviada, `AAAA-MM-DD`) y
+     **`tickets_correo_mes`** (el último mes enviado, `AAAA-MM`). Solo envía el tick que logra mover la
+     marca hacia adelante, así dos ticks cruzados no duplican. **El primer tick después del deploy crea
+     las marcas con el período ya vencido y NO envía nada** (el deploy no dispara correos). Sale solo el
+     período más reciente, sin acumular atrasados: si un lunes no corrió ningún tick desde las 08:00,
+     el semanal sale en el siguiente tick (por ejemplo, el martes). Si el correo no está configurado o un
+     envío falla, queda en el log de la app y no se reintenta.
+- **Después del throttle**, cuando toca sincronizar: la sync entrante (§4.3) y el chequeo diario de
+  inventario (throttle propio de 1 vez por día).
 - Con el intervalo default (30 min) son ~290 requests/día a Cloudbeds: 3 GET por hotel en cada
   corrida (`getHousekeepingStatus`, `getReservationAssignments` y, desde la v6.14, `getReservations`)
   × 2 hoteles — irrelevante para su límite de 5 req/s por propiedad. La frecuencia importa doble desde que el sync también refresca

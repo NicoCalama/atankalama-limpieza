@@ -39,7 +39,7 @@ El router evalúa qué Home mostrar según el conjunto de permisos del usuario (
 
 ---
 
-## 2. Catálogo completo de permisos (75 en `database/seeds/permisos.php` al 05/10/2026; esta sección no lista todos — el seed manda)
+## 2. Catálogo completo de permisos (97 en `database/seeds/permisos.php` al 26/11/2026, v7.29; esta sección no lista todos — el seed manda)
 
 Formato: `codigo | descripcion | categoria | scope`
 
@@ -80,7 +80,7 @@ Migración `scripts/migrate-add-toallas.php`.
 |---|---|---|---|
 | `checklists.ver` | Ver los templates de checklist por tipo de habitación | Checklists | global |
 | `checklists.editar` | Modificar items de un template existente | Checklists | global |
-| `listas.editar` | (v7.3) Editar las listas de selección: motivos de rechazo, de «No se pudo inspeccionar» (v7.11), de saltar y de reasignar una habitación, del NO de Recepción, mensajes a la mucama, tipos y respuestas de tickets y áreas de «Cambio Tarea» (v7.16) (Ajustes → Checklists y listas). Solo Admin por defecto (decisión de Nicolás, 10/10/2026) | Checklists | global |
+| `listas.editar` | (v7.3) Editar las listas de selección: motivos de rechazo, de «No se pudo inspeccionar» (v7.11), de saltar y de reasignar una habitación, del NO de Recepción, mensajes a la mucama, la clasificación de los problemas de cada hotel (v7.29: Lugar › Dónde › Qué pasó, la lista de **todos** los hoteles, sin permiso aparte), las respuestas de tickets y las áreas de «Cambio Tarea» (v7.16) (Ajustes → Checklists y listas, ver [ajustes.md](ajustes.md) §2.3). Solo Admin por defecto (decisión de Nicolás, 10/10/2026). La migración de la v7.29 actualiza su descripción en la base | Checklists | global |
 | `checklists.crear_nuevos` | Crear templates nuevos (para tipo de habitación nuevo) | Checklists | global |
 
 ### 2.3 Asignaciones
@@ -121,7 +121,7 @@ Migración `scripts/migrate-add-revision-entrega.php` (o el SQL de `deploy-cpane
 
 | Código | Descripción | Categoría | Scope |
 |---|---|---|---|
-| `tickets.crear` | Crear un ticket de mantenimiento | Tickets | global |
+| `tickets.crear` | Crear un ticket de mantenimiento. Desde la v7.29 también da la lista de hoteles, piezas y áreas comunes para elegir dónde fue (`GET /api/tickets/para-reportar`: solo números de pieza y nombres de área, nada del huésped). Antes el formulario usaba `/api/hoteles` y `/api/habitaciones`, que a Aseo, Apoyo y Mantenimiento les daban 403 sin avisar | Tickets | global |
 | `tickets.ver_propios` | Ver solo los tickets levantados por el propio usuario | Tickets | propio |
 | `tickets.ver_todos` | Ver todos los tickets del sistema | Tickets | global |
 | `tickets.aviso_mantencion` | v7.22: atender tickets. Barra con los trabajos abiertos y los sin responsable, aviso de cada ticket nuevo sin responsable, recordatorio de la mañana y el atajo «+ Todo Mantenimiento». En producción lo tiene el rol Mantenimiento (no el Admin). Ver [tickets.md](tickets.md) §6.2 | Tickets | global |
@@ -189,6 +189,11 @@ Migración `scripts/migrate-add-revision-entrega.php` (o el SQL de `deploy-cpane
 | `reportes.ver_supervisoras` | Ver los KPIs y tiempos de las supervisoras en Reportes (sección «Supervisora · Inspección»). **Privacidad jerárquica de tiempos** (jefatura, 16/09/2026): nadie ve sus propios tiempos, solo el nivel de arriba → solo roles administradores; una supervisora con `reportes.ver` ve a sus trabajadoras y nada de sí misma. Migración `scripts/migrate-add-permiso-reportes-supervisoras.php` | Reportes | global |
 | `reportes.editar_corte` | Editar el corte de habitaciones diarias del bono de aseo (Reportes → Resumen mensual por trabajador). Es el único dato manual del bono de RRHH; depende de la ocupación y se guarda por mes. Solo administración (decisión de Nicolás, 01/10/2026). Migración `scripts/migrate-add-permiso-reportes-editar-corte.php` | Reportes | global |
 | `horas_extras.registrar` | (v7.17) Cargar el total de horas extras del mes de cada persona de Aseo en la cuadrícula del año (Reportes → Mensual → «Horas extras»), hasta el 6 del mes siguiente. Por defecto solo el Admin (la migración se lo da a quien tiene `reportes.editar_corte`). Ver [horas-extras.md](horas-extras.md) | Reportes | global |
+| `reportes.ver_tickets` | (v7.29) Ver los reportes de tickets (Reportes → Operaciones → Tickets), su API (`GET /api/reportes/tickets`) y descargar su Excel. Aparte de `reportes.ver`: Toallas y RRHH siguen con ese. Con este permiso solo, el menú muestra Reportes · Operaciones con la pestaña Tickets. Parte solo en Admin; a otro rol se le da a mano desde Ajustes. Ver [tickets.md](tickets.md) §9 | Reportes | global |
+| `reportes.ver_tickets_personas` | (v7.29) Ver los reportes de tickets por persona: «Quién reporta» (R5), quién marcó resuelto y pendientes por responsable (R6), en pantalla y en las hojas «Quién reporta» y «Por persona» del Excel. Sin él, la API manda `por_persona: null` y ningún nombre sale del servidor. Las horas de R6 miden el ticket, no el trabajo de nadie. Necesita además `reportes.ver_tickets` para abrir la pestaña. La migración se lo da a los roles que tienen `reportes.ver_supervisoras` (hoy Admin) | Reportes | global |
+| `reportes.recibir_tickets_correo` | (v7.29) Recibir por correo el resumen de tickets: el semanal los lunes desde las 08:00 (lunes a domingo de la semana anterior) y el mensual el día 1 desde las 08:00 (el mes anterior). Sin nombres de personas y sin adjunto. Parte solo en Admin | Reportes | global |
+
+Migración `scripts/migrate-add-clasificacion-tickets.php` (o el SQL del runbook §11.63): crea los tres permisos de reportes de tickets y los concede a los roles que tienen el permiso de referencia (`permisos.asignar_a_rol` para `ver_tickets` y `recibir_tickets_correo`; `reportes.ver_supervisoras` para `ver_tickets_personas`).
 
 ### 2.12 Alertas
 
@@ -311,11 +316,16 @@ Permisos por defecto:
 - `habitaciones.marcar_desocupada` y `habitaciones.ver_desocupada` (v7.28: «Pieza desocupada»)
 - `habitaciones.gestionar_sabanas` (v7.28: sábanas por pieza y cambio manual)
 - `toallas.registrar_adicionales` (v7.28: «Toallas adicionales» en el menú de la tarjeta)
+- `tickets.crear` (reporta problemas, como todos los roles)
+- `tickets.ver_todos` (ve y gestiona todos los tickets: asignar, cambiar el estado, cerrar)
 - `copilot.usar_nivel_1_consultas`
 - `copilot.usar_nivel_2_acciones`
 - `copilot.ver_historial_propio`
 - `usuarios.cambiar_propia_contrasena`
 - `notificaciones.ver`
+
+**Tickets (corregido en la v7.29):** esta lista y la matriz dejaban a Recepción sin tickets, pero la semilla
+(`database/seeds/roles.php`) le da `tickets.crear` y `tickets.ver_todos`. Manda la semilla.
 
 ### 3.4 Admin
 
@@ -370,9 +380,9 @@ Leyenda: ✅ por defecto · ⚪ disponible (activable desde Ajustes) · — no a
 | `sabanas.editar_opciones` (v7.28) | ⚪ | ✅ | ⚪ | ✅ |
 | `toallas.registrar_adicionales` (v7.28) | ⚪ | ⚪ | ✅ | ✅ |
 | `toallas.registrar_recuperadas` (v7.28) | ⚪ | ✅ | ⚪ | ✅ |
-| `tickets.crear` | ✅ | ✅ | ⚪ | ✅ |
+| `tickets.crear` | ✅ | ✅ | ✅ | ✅ |
 | `tickets.ver_propios` | ✅ | ⚪ | ⚪ | ✅ |
-| `tickets.ver_todos` | ⚪ | ✅ | ⚪ | ✅ |
+| `tickets.ver_todos` | ⚪ | ✅ | ✅ | ✅ |
 | `tickets.aviso_mantencion` (v7.22; en producción solo el rol Mantenimiento, no el Admin) | ⚪ | ⚪ | ⚪ | ✅ |
 | `usuarios.ver` | ⚪ | ⚪ | ⚪ | ✅ |
 | `usuarios.crear` | ⚪ | ⚪ | ⚪ | ✅ |
@@ -392,6 +402,9 @@ Leyenda: ✅ por defecto · ⚪ disponible (activable desde Ajustes) · — no a
 | `turnos.asignar_a_usuario` | ⚪ | ⚪ | ⚪ | ✅ |
 | `cambio_tarea.registrar` (v7.16) | ⚪ | ✅ | ⚪ | ✅ |
 | `horas_extras.registrar` (v7.17) | ⚪ | ⚪ | ⚪ | ✅ |
+| `reportes.ver_tickets` (v7.29) | ⚪ | ⚪ | ⚪ | ✅ |
+| `reportes.ver_tickets_personas` (v7.29) | ⚪ | ⚪ | ⚪ | ✅ |
+| `reportes.recibir_tickets_correo` (v7.29) | ⚪ | ⚪ | ⚪ | ✅ |
 | `copilot.usar_nivel_1_consultas` | ✅ | ✅ | ✅ | ✅ |
 | `copilot.usar_nivel_2_acciones` | ✅ | ✅ | ✅ | ✅ |
 | `copilot.ver_historial_propio` | ✅ | ✅ | ✅ | ✅ |

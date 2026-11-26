@@ -350,3 +350,24 @@ Ajustes → Roles y Permisos, sin tocar código; ese cambio queda en el registro
 
 **Reportes → Áreas:** por cada área, limpiezas terminadas y no rechazadas, con créditos de la base y de los extras, y su historial.
 
+---
+
+## 10. Reportar un problema desde un área (v7.29)
+
+La ficha de un área (`/habitaciones/{id}`, la misma de las piezas) tiene el botón **«Reportar un problema»** para quien tiene
+`tickets.crear`, en cualquier estado del área. Desde la v7.29 el modal llega **precargado**: el hotel, el lugar «Áreas comunes» y esa
+área ya vienen puestos, y se parte directo en **«¿Dónde?»** (la miga dice, por ejemplo, «Atankalama › Piscina»). Si fue en otro lado, se
+toca una miga y se cambia. Ver `docs/tickets.md` §5.1.
+
+- **Las áreas para elegir** son las activas del hotel (`es_espacio_comun = 1`, alfa y beta por igual), y salen de
+  `GET /api/tickets/para-reportar`, que basta con `tickets.crear`: no hace falta `espacios.ver` para reportar en un área. Solo viajan el
+  id, el hotel y el nombre del área.
+- **«Áreas comunes»** es un lugar fijo de la lista de cada hotel (pide el área; no se apaga ni se borra). No aparece al reportar si el
+  hotel no tiene áreas activas o si el lugar quedó sin «dónde» activos.
+- **Si el área ya no está disponible** (archivada o desactivada mientras la ficha estaba abierta), el modal avisa «Esa pieza o área ya no
+  está disponible para reportar. Elige dónde fue.» y parte en «¿En qué lugar?» del mismo hotel.
+- **El título** dice el hotel, el nombre del área y el problema, sin la palabra «Áreas comunes»: «Atankalama · Piscina · Luz o enchufe ·
+  No enciende». Queda guardado al crear: renombrar el área después no cambia los títulos viejos, pero el ticket sigue ligado al área por
+  su id. La alerta a las supervisoras y el aviso a mantención dicen «el área Piscina (Atankalama)».
+- **En Reportes → Operaciones → Tickets**, «Por pieza o área» muestra las áreas con el tipo «Área común».
+

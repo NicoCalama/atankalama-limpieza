@@ -585,14 +585,9 @@ function ticketsApp() {
             return op ? op.etiqueta : '';
         },
 
-        nombreHotelCorto(codigo) {
-            if (codigo === 'inn') return 'Atan INN';
-            if (codigo === '1_sur') return 'Atankalama';
-            return codigo || '';
-        },
-
-        // Desde la v7.4 un ticket sin comentario guarda el nombre del tipo también como descripción: no se
-        // repite bajo el título. Con comentario (v7.9) o en los tickets de antes de la v7.4, sí se muestra.
+        // Desde la v7.4 un ticket sin comentario guarda su título también como descripción (en la v7.29, el
+        // título con hotel, lugar y problema): no se repite bajo el título. Con comentario (v7.9) o en los
+        // tickets de antes de la v7.4, sí se muestra.
         comentarioDe(t) {
             var descripcion = ((t && t.descripcion) || '').trim();
             return descripcion !== '' && descripcion !== ((t && t.titulo) || '').trim() ? descripcion : '';

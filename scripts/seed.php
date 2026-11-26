@@ -13,6 +13,7 @@ require __DIR__ . '/../vendor/autoload.php';
 use Atankalama\Limpieza\Core\Config;
 use Atankalama\Limpieza\Core\Database;
 use Atankalama\Limpieza\Services\PasswordService;
+use Atankalama\Limpieza\Support\SemillaClasificacion;
 
 Config::load(dirname(__DIR__));
 
@@ -26,6 +27,7 @@ Database::transaction(function () use ($seedDir) {
     seedCatalogos($seedDir);
     seedMotivosRevisionEntrega($seedDir);
     seedListasOpciones($seedDir);
+    seedClasificacionTickets();
     seedSabanasOpciones($seedDir);
     seedChecklistTemplates($seedDir);
     seedAdminInicial();
@@ -132,7 +134,10 @@ function seedMotivosRevisionEntrega(string $seedDir): void
     echo "  motivos_revision_entrega: " . count($motivos) . "\n";
 }
 
-/** Opciones iniciales de las listas de selección (v7.3; UNIQUE(lista, nombre): re-correr no duplica). */
+/**
+ * Opciones iniciales de las listas PLANAS de selección (v7.3). Su UNIQUE (lista, hotel_id, padre_id,
+ * nombre) con hotel y padre en 0: re-correr no duplica. La clasificación de tickets va aparte.
+ */
 function seedListasOpciones(string $seedDir): void
 {
     $listas = require $seedDir . '/listas_opciones.php';
@@ -147,6 +152,24 @@ function seedListasOpciones(string $seedDir): void
         }
     }
     echo "  listas_opciones: " . $total . "\n";
+}
+
+/**
+ * v7.29: la clasificación de problemas de cada hotel (Lugar › Dónde › Qué pasó), con la misma semilla que
+ * la migración y el SQL de prod. Re-correr no duplica (cada sentencia lleva su NOT EXISTS).
+ */
+function seedClasificacionTickets(): void
+{
+    foreach (SemillaClasificacion::sentencias() as $sql) {
+        Database::execute($sql);
+    }
+    foreach (Database::fetchAll(
+        "SELECT h.codigo, COUNT(o.id) AS n FROM #__hoteles h
+           LEFT JOIN #__listas_opciones o ON o.lista = 'ticket_tipo' AND o.hotel_id = h.id
+          GROUP BY h.id, h.codigo ORDER BY h.id"
+    ) as $fila) {
+        echo "  clasificación de tickets, hotel {$fila['codigo']}: {$fila['n']} opciones\n";
+    }
 }
 
 /** v7.28: opciones «Cada N días» de sábanas por pieza (5 y 7). */

@@ -31,7 +31,7 @@ return [
     ['checklists.editar', 'Modificar items de un template existente', 'Checklists', 'global'],
     ['checklists.crear_nuevos', 'Crear templates nuevos', 'Checklists', 'global'],
     // v7.3 (gerencia, 10/10/2026): las acciones se eligen de listas, sin cuadro de texto. Solo Admin por defecto.
-    ['listas.editar', 'Editar las listas de selección: motivos de rechazo, de «No se pudo inspeccionar», de saltar y de reasignar una habitación, del NO de Recepción, mensajes a la mucama, tipos y respuestas de tickets y áreas de «Cambio Tarea» (Ajustes → Checklists y listas)', 'Checklists', 'global'],
+    ['listas.editar', 'Editar las listas de selección: motivos de rechazo, de «No se pudo inspeccionar», de saltar y de reasignar una habitación, del NO de Recepción, mensajes a la mucama, la clasificación de los problemas de cada hotel (Lugar › Dónde › Qué pasó), las respuestas de tickets y las áreas de «Cambio Tarea» (Ajustes → Checklists y listas)', 'Checklists', 'global'],
 
     ['asignaciones.asignar_manual', 'Asignar/reasignar habitaciones manualmente', 'Asignaciones', 'global'],
     ['asignaciones.auto_asignar', 'Ejecutar round-robin automático', 'Asignaciones', 'global'],
@@ -143,6 +143,10 @@ return [
     // Único dato manual del bono de aseo de RRHH (01/10/2026): el corte de habitaciones diarias, que
     // depende de la ocupación. Pensado solo para administración.
     ['reportes.editar_corte', 'Editar el corte de habitaciones diarias del bono de aseo (Reportes → Resumen mensual)', 'Reportes', 'global'],
+    // v7.29: los reportes de tickets van con su propio permiso, aparte de los de RRHH y Toallas (`reportes.ver`).
+    ['reportes.ver_tickets', 'Ver los reportes de tickets (Reportes → Operaciones → Tickets) y descargar su Excel', 'Reportes', 'global'],
+    ['reportes.recibir_tickets_correo', 'Recibir por correo el resumen de tickets: el semanal los lunes y el mensual el día 1', 'Reportes', 'global'],
+    ['reportes.ver_tickets_personas', 'Ver los reportes de tickets por persona (quién reporta, quién resolvió y pendientes por responsable), en pantalla y en el Excel', 'Reportes', 'global'],
     // v7.17 (gerencia, 06/11/2026; Nicolás 08/11/2026): las horas extras del mes de cada persona de Aseo
     // las carga administración, en una cuadrícula del año, hasta el 6 del mes siguiente.
     ['horas_extras.registrar', 'Cargar las horas extras del mes del personal de Aseo (Reportes → Mensual → Horas extras)', 'Reportes', 'global'],

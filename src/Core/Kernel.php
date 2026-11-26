@@ -486,6 +486,11 @@ final class Kernel
             $authCheck,
             new PermissionCheck('tickets.ver_todos'),
         ]);
+        // v7.29: hoteles, piezas y áreas para reportar (también ANTES de {id}).
+        $router->get('/api/tickets/para-reportar', [$tickets, 'paraReportar'], [
+            $authCheck,
+            new PermissionCheck('tickets.crear'),
+        ]);
         $router->get('/api/tickets/{id}', [$tickets, 'obtener'], [$authCheck]);
         $router->post('/api/tickets', [$tickets, 'crear'], [
             $authCheck,
@@ -770,6 +775,15 @@ final class Kernel
         $router->get('/api/reportes/toallas/exportar', [$reportes, 'toallasExportar'], [
             $authCheck,
             new PermissionCheck('reportes.ver'),
+        ]);
+        // v7.29: la pestaña Tickets de Operaciones, con su propio permiso.
+        $router->get('/api/reportes/tickets', [$reportes, 'tickets'], [
+            $authCheck,
+            new PermissionCheck('reportes.ver_tickets'),
+        ]);
+        $router->get('/api/reportes/tickets/exportar', [$reportes, 'ticketsExportar'], [
+            $authCheck,
+            new PermissionCheck('reportes.ver_tickets'),
         ]);
         $router->get('/api/reportes/kpis', [$reportes, 'kpis'], [
             $authCheck,

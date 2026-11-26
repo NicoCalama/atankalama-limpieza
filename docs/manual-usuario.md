@@ -24,7 +24,7 @@ Cada miembro del equipo tiene un perfil diferente con funciones específicas:
 
 - **Trabajador**: realiza la limpieza de habitaciones
 - **Supervisora**: asigna habitaciones, audita calidad, ve alertas de desempeño
-- **Recepción**: ve estado de habitaciones, puede levanttar tickets de mantenimiento
+- **Recepción**: ve estado de habitaciones, puede levantar tickets de mantenimiento
 - **Admin**: configura la app, gestiona usuarios, permisos y reportes
 
 ---
@@ -238,17 +238,28 @@ Toca cualquier habitación para ver:
 
 ### Levantar un Ticket de Mantenimiento
 
-Si detectas un problema en una habitación (ej. lámpara rota, fuga de agua):
+Si detectas un problema en una pieza, un área común u otro lugar del hotel (ej. lámpara rota, fuga de agua). Esto vale para **todos los perfiles**, no solo para Recepción (desde la v7.29):
 
-1. Toca la habitación
-2. Busca el botón **"Levantar ticket"** o **"Reportar problema"**
-3. Llena el formulario:
-   - **Tipo de problema**: elígelo de la lista (ej. «Luz o ampolleta», «Fuga o problema de agua»); si no está, elige «Otro»
+1. Abre **"Reportar un problema"** desde:
+   - la ficha de una pieza o de un área común: el hotel y la pieza (o el área) **ya vienen puestos** y partes directo en «¿Dónde?»;
+   - el Inicio del trabajador: viene puesta tu pieza en curso o, si no tienes ninguna, la próxima pendiente;
+   - **Tickets → "Reportar problema"** (o el botón del menú de abajo en el celular): partes desde el hotel.
+2. Responde las preguntas, una a la vez (v7.29):
+   - **¿En qué hotel?**
+   - **¿En qué lugar?**: «Pieza», «Áreas comunes», «Recepción», «Otro lugar», etc. (cada hotel tiene su propia lista).
+   - **¿Qué pieza?** o **¿Qué área?** (solo si el lugar lo pide): escribe el número o parte del nombre y elige entre las sugerencias (ej. «41» → 410, «pas» → pasillos).
+   - **¿Dónde?**: la cosa concreta (ej. «Inodoro», «Ducha», «Luz o enchufe»). Si la lista tiene más de 8 opciones, arriba aparece un buscador.
+   - **¿Qué pasó? (opcional)**: tócalo para marcarlo y otra vez para quitarlo.
+   - Arriba van las **migas** (ej. «Atan INN › Pieza 410 › Inodoro»): toca una para volver a ese paso y cambiar lo elegido.
+3. En el último paso puedes sumar:
    - **Comentario** (opcional, hasta 500 caracteres): el detalle para que mantención llegue con lo necesario (ej. «gotea la llave del lavamanos»)
    - **Fotos** (opcional, hasta 3)
-   - **Prioridad**: solo si tu perfil puede elegirla (Normal, Urgente, Alta, Baja)
-4. Haz clic en **"Crear ticket"**
-5. El Admin recibirá una notificación y asignará a mantenimiento
+   - **Prioridad**: solo si tu perfil puede elegirla (Baja, Normal, Alta, Urgente)
+   - **Asignar a** (opcional): solo si tu perfil gestiona tickets
+4. Toca **"Crear ticket"**. Verás «¡Reporte enviado!» con el título del ticket, que la app arma sola en el mismo orden: hotel · lugar · dónde · qué pasó (ej. «Atan INN · Pieza 410 · Inodoro · Fuga de agua»).
+5. Las supervisoras ven la alerta de ticket nuevo y, si nadie quedó a cargo, mantención recibe un aviso; quien gestiona tickets lo asigna.
+
+Si la señal se corta, toca **"Reintentar"**: el reporte no se duplica. Si la lista cambió mientras elegías, la app te pide elegir de nuevo dónde fue y conserva tu comentario y tus fotos. Si ves «La app se actualizó. Recarga la página para reportar.», recarga la página y vuelve a reportar.
 
 ### Auditar Habitaciones
 
@@ -403,6 +414,19 @@ En **Reportes** hay cuatro pestañas (v7.2). La elegida se mantiene si recargas 
 
 Para descargar, el botón **"Exportar Excel"** de arriba abre una ventana con las tres descargas: resumen mensual (Excel), KPIs del período (CSV) e inspecciones pendientes de un día (CSV).
 
+Desde la v7.28, **Reportes** se abre en el menú en dos: **RRHH** (las cuatro pestañas de arriba) y **Operaciones**. En **Reportes → Operaciones** el período («Hoy», «Últimos 7 días», «Últimos 30 días», «Mes calendario» o «Personalizado») y el hotel de arriba valen para todas sus pestañas, y cada pestaña se ve solo con su permiso:
+
+- **Toallas** (`reportes.ver`): lo que entrega Recepción contra lo que recupera Aseo.
+- **Tickets** (v7.29, `reportes.ver_tickets`): los problemas reportados en el período. Arriba se filtra por **Lugar › Dónde › Qué pasó** (en cascada). Muestra:
+  - el **resumen**: tickets creados, con cierre (resueltos o cerrados), pendientes y pendientes sin responsable hoy;
+  - **Por hotel**, con las horas promedio de cierre y a la 1.ª respuesta;
+  - **Por lugar**: toca un lugar para ver dónde fue y qué pasó;
+  - **Hotel × lugar**, **Por día** y el **Comparativo** con el período anterior, que marca «▲ Alza» cuando un lugar sube harto (el porcentaje y la muestra mínima se ajustan en Ajustes → Alertas);
+  - **Por pieza o área**, con la columna «Últimos 30 días» y la marca «Reincidente»;
+  - **Por persona** (solo con `reportes.ver_tickets_personas`): quién reporta, quién marcó resuelto y los pendientes por responsable.
+
+  **"Exportar Excel"** baja la pestaña abierta con los mismos filtros; la hoja «Datos» trae una fila por ticket, sin nombres de personas. La habitación de prueba (PRUEBA) nunca cuenta en estos reportes. Quien tiene `reportes.recibir_tickets_correo` recibe además un **resumen por correo**: el semanal los lunes y el mensual el día 1, desde las 08:00.
+
 ---
 
 ## Preguntas Frecuentes
@@ -478,7 +502,7 @@ El Copilot te dará respuestas personalizadas.
 Si tienes problemas o preguntas no cubiertas aquí:
 
 1. **Admin del sistema**: habla con tu administrador local
-2. **Tickets de soporte**: usa el botón "Reportar problema" en la app (Recepción/Admin pueden crear tickets)
+2. **Tickets de soporte**: usa el botón "Reportar un problema" en la app (todos los perfiles pueden reportar)
 
 ---
 

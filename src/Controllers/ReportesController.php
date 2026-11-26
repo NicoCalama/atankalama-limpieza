@@ -10,6 +10,7 @@ use Atankalama\Limpieza\Helpers\ExcelExport;
 use Atankalama\Limpieza\Services\BonoAseoService;
 use Atankalama\Limpieza\Services\ReportesService;
 use Atankalama\Limpieza\Services\RevisionEntregaService;
+use Atankalama\Limpieza\Services\TicketsReporteService;
 use Atankalama\Limpieza\Services\ToallasService;
 
 final class ReportesController
@@ -80,6 +81,52 @@ final class ReportesController
             (new ToallasService())->hojasReporte($desde, $hasta, $hotel),
             "toallas_{$desde}_{$hasta}.xlsx"
         )->conHeader('Cache-Control', 'no-store');
+    }
+
+    /**
+     * GET /api/reportes/tickets?desde&hasta&hotel&lugar&donde&que_paso — v7.29, Reportes → Operaciones → Tickets.
+     * Permiso propio (reportes.ver_tickets), aparte de reportes.ver. La clasificación va por clave y en cascada:
+     * el servicio ignora lo que no calza y lo devuelve normalizado en `filtros`. Ver TicketsReporteService.
+     */
+    public function tickets(Request $request): Response
+    {
+        $usuario = $request->usuario;
+        if ($usuario === null || !$usuario->tienePermiso('reportes.ver_tickets')) {
+            return Response::error('SIN_PERMISO', 'No tienes permiso para ver los reportes de tickets.', 403);
+        }
+        [$desde, $hasta, $hotel] = $this->parsearFiltros($request);
+        // «Por persona» (R5 y R6) solo con su permiso: sin él el servicio ni la calcula (por_persona = null).
+        return Response::ok((new TicketsReporteService())->reporte(
+            $desde, $hasta, $hotel, $this->clasificacion($request),
+            conPersonas: $usuario->tienePermiso('reportes.ver_tickets_personas')
+        ));
+    }
+
+    /** GET /api/reportes/tickets/exportar?… — el mismo reporte en Excel, con la hoja «Datos» (una fila por ticket). */
+    public function ticketsExportar(Request $request): Response
+    {
+        $usuario = $request->usuario;
+        if ($usuario === null || !$usuario->tienePermiso('reportes.ver_tickets')) {
+            return Response::error('SIN_PERMISO', 'No tienes permiso para ver los reportes de tickets.', 403);
+        }
+        [$desde, $hasta, $hotel] = $this->parsearFiltros($request);
+        return ExcelExport::responderHojas(
+            (new TicketsReporteService())->hojasReporte(
+                $desde, $hasta, $hotel, $this->clasificacion($request),
+                conPersonas: $usuario->tienePermiso('reportes.ver_tickets_personas')
+            ),
+            "tickets_{$desde}_{$hasta}.xlsx"
+        )->conHeader('Cache-Control', 'no-store');
+    }
+
+    /** @return array{lugar: string, donde: string, que_paso: string} */
+    private function clasificacion(Request $request): array
+    {
+        return [
+            'lugar' => $this->param($request, 'lugar'),
+            'donde' => $this->param($request, 'donde'),
+            'que_paso' => $this->param($request, 'que_paso'),
+        ];
     }
 
     /** GET /api/reportes/kpis */

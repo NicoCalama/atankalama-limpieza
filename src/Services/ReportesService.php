@@ -679,12 +679,12 @@ final class ReportesService
     }
 
     /**
-     * Usuarios con rol Admin, activos y con email registrado — destinatarios del
-     * correo diario del reporte de auditorías pendientes.
+     * Usuarios activos y con email cuyo rol tiene el permiso: destinatarios de los correos automáticos. El de las
+     * 23:50 pide RbacService::PERMISO_ADMIN; el resumen de tickets (v7.29), reportes.recibir_tickets_correo.
      *
      * @return list<array{id:int, nombre:string, email:string}>
      */
-    public function destinatariosAdminConEmail(): array
+    public function destinatariosConEmail(string $permiso): array
     {
         return Database::fetchAll(
             "SELECT DISTINCT u.id, u.nombre, u.email
@@ -695,8 +695,8 @@ final class ReportesService
                 AND u.activo = 1
                 AND u.email IS NOT NULL AND u.email <> ''
               ORDER BY u.nombre",
-            // «Administrador» por permiso, no por nombre de rol (RBAC dinámico, ver RbacService::PERMISO_ADMIN).
-            [RbacService::PERMISO_ADMIN]
+            // Por permiso, nunca por nombre de rol (RBAC dinámico).
+            [$permiso]
         );
     }
 
@@ -2084,8 +2084,8 @@ final class ReportesService
         ];
     }
 
-    /** Porcentaje a 1 decimal; null si el denominador es 0 (no inventa un 0 %). */
-    private function pct(int|float $numerador, int|float $denominador): ?float
+    /** Porcentaje a 1 decimal; null si el denominador es 0 (no inventa un 0 %). También lo usa TicketsReporteService. */
+    public static function pct(int|float $numerador, int|float $denominador): ?float
     {
         return $denominador > 0 ? round($numerador / $denominador * 100, 1) : null;
     }

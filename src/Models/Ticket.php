@@ -21,6 +21,12 @@ final class Ticket
     public const ESTADOS_VALIDOS = [
         self::ESTADO_ABIERTO, self::ESTADO_EN_PROGRESO, self::ESTADO_RESUELTO, self::ESTADO_CERRADO,
     ];
+    /**
+     * v7.29: una sola definición para toda la app (Inicio, barra de mantención, lista y reportes).
+     * Pendiente = lo que falta hacer; con cierre = lo que alguien dio por terminado.
+     */
+    public const ESTADOS_PENDIENTES = [self::ESTADO_ABIERTO, self::ESTADO_EN_PROGRESO];
+    public const ESTADOS_CON_CIERRE = [self::ESTADO_RESUELTO, self::ESTADO_CERRADO];
 
     public function __construct(
         public readonly int $id,

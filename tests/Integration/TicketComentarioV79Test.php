@@ -14,8 +14,8 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * v7.9 (gerencia, 16/10/2026): al crear un ticket se puede agregar un comentario opcional (máx. 500), para que
- * mantención sepa el detalle. Si viene, es la descripción del ticket; si no, la descripción sigue siendo el
- * nombre del tipo (como en la v7.4).
+ * mantención sepa el detalle. Si viene, es la descripción del ticket; si no, la descripción es el título
+ * (desde la v7.29, el título con hotel, lugar y problema).
  */
 final class TicketComentarioV79Test extends TestCase
 {
@@ -29,13 +29,16 @@ final class TicketComentarioV79Test extends TestCase
         Database::execute("INSERT INTO hoteles (codigo, nombre) VALUES ('1_sur', '1 Sur')");
         $this->hotel = (int) Database::fetchColumn("SELECT id FROM hoteles WHERE codigo = '1_sur'");
         [$this->berta] = TestDatabase::crearUsuario('22222222-2', 'Berta', 'Aseo');
-        $this->tipo = TestDatabase::opcionId('ticket_tipo', 'Fuga o problema de agua');
+        // v7.29: sin pieza, el tipo es un nodo de «Recepción» en la clasificación del hotel.
+        TestDatabase::sembrarClasificacion();
+        $this->tipo = TestDatabase::nodoId($this->hotel, 'Recepción', 'Puerta o cerradura');
     }
 
     /** @param array<string, mixed> $cuerpo */
     private function crear(array $cuerpo): Response
     {
         $r = new Request(metodo: 'POST', path: '/api/tickets', cuerpo: $cuerpo + [
+            'formulario' => 'v729',
             'hotel_id' => $this->hotel,
             'tipo_id' => $this->tipo,
         ], ruta: [], query: [], cookies: [], headers: []);
@@ -61,22 +64,22 @@ final class TicketComentarioV79Test extends TestCase
         return json_decode($r->cuerpo, true)['data']['ticket'];
     }
 
-    public function testElComentarioQuedaComoDescripcionYElTipoComoTitulo(): void
+    public function testElComentarioQuedaComoDescripcionYElLugarEnElTitulo(): void
     {
         $ticket = $this->ticket($this->crear(['comentario' => "  Gotea la llave del lavamanos.\r\nTraer golilla de 1/2\"  "]));
 
-        $this->assertSame('Fuga o problema de agua', $ticket['titulo']);
+        $this->assertSame('1 Sur · Recepción · Puerta o cerradura', $ticket['titulo']);
         $this->assertSame("Gotea la llave del lavamanos.\nTraer golilla de 1/2\"", $ticket['descripcion'], 'sin espacios en los bordes y con «\n»');
         $this->assertSame($ticket['descripcion'], Database::fetchColumn('SELECT descripcion FROM tickets WHERE id = ?', [$ticket['id']]));
     }
 
-    public function testSinComentarioLaDescripcionSigueSiendoElTipo(): void
+    public function testSinComentarioLaDescripcionEsElTitulo(): void
     {
         $sinCampo = $this->ticket($this->crear([]));
         $soloEspacios = $this->ticket($this->crear(['comentario' => "  \r\n  "]));
 
-        $this->assertSame('Fuga o problema de agua', $sinCampo['descripcion']);
-        $this->assertSame('Fuga o problema de agua', $soloEspacios['descripcion']);
+        $this->assertSame('1 Sur · Recepción · Puerta o cerradura', $sinCampo['descripcion']);
+        $this->assertSame('1 Sur · Recepción · Puerta o cerradura', $soloEspacios['descripcion']);
     }
 
     public function testElTopeEsDe500CaracteresContandoTildesYSaltosComoUno(): void

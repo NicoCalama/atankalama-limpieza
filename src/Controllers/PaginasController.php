@@ -475,8 +475,9 @@ final class PaginasController
     }
 
     /**
-     * /reportes/operaciones (v7.28): reportes de la operación del hotel. Parte con Toallas (lo que entrega Recepción
-     * contra lo que recupera Aseo). Mismo permiso que RRHH (reportes.ver).
+     * /reportes/operaciones (v7.28): reportes de la operación del hotel, en pestañas según el permiso. Toallas (lo
+     * que entrega Recepción contra lo que recupera Aseo) con reportes.ver, como RRHH; Tickets (v7.29) con
+     * reportes.ver_tickets. Basta con uno de los dos para entrar.
      */
     public function reportesOperaciones(Request $request): Response
     {
@@ -486,12 +487,15 @@ final class PaginasController
         if ($request->usuario->requiereCambioPwd) {
             return self::redirect('/cambiar-contrasena');
         }
-        if (!$request->usuario->tienePermiso('reportes.ver')) {
+        if (!$request->usuario->tieneAlgunPermiso(['reportes.ver', 'reportes.ver_tickets'])) {
             return self::redirect('/home');
         }
         return View::conLayout('reportes-operaciones', [
             'usuario' => $request->usuario,
             'titulo'  => 'Reportes · Operaciones',
+            'puedeToallas' => $request->usuario->tienePermiso('reportes.ver'),
+            'puedeTickets' => $request->usuario->tienePermiso('reportes.ver_tickets'),
+            'puedePersonas' => $request->usuario->tienePermiso('reportes.ver_tickets_personas'),
         ]);
     }
 

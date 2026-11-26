@@ -84,14 +84,17 @@ final class MigracionListasOpcionesTest extends TestCase
             ), 'nombre'),
             'solo el rol que administra la matriz'
         );
-        $this->assertSame(36, (int) Database::fetchColumn('SELECT COUNT(*) FROM listas_opciones'), '8 rechazo + 4 saltar + 4 reasignar + 6 mensaje + 9 tipo + 5 respuesta');
+        // Desde la v7.29 el tipo de problema no es una lista plana: lo siembra la migración de la clasificación.
+        $this->assertSame(27, (int) Database::fetchColumn('SELECT COUNT(*) FROM listas_opciones'), '8 rechazo + 4 saltar + 4 reasignar + 6 mensaje + 5 respuesta');
         $this->assertContains('tipo_id', array_column(Database::fetchAll('PRAGMA table_info(tickets)'), 'name'));
 
-        // Lo que se sumó después (v7.11, «No se pudo inspeccionar»; v7.28, toallas) lo trae su propia migración.
+        // Lo que se sumó después (v7.11, «No se pudo inspeccionar»; v7.28, toallas; v7.29, la clasificación de
+        // tickets por hotel) lo trae su propia migración.
         ob_start();
         try {
             include dirname(__DIR__, 2) . '/scripts/migrate-add-sin-inspeccion.php';
             include dirname(__DIR__, 2) . '/scripts/migrate-add-toallas.php';
+            include dirname(__DIR__, 2) . '/scripts/migrate-add-clasificacion-tickets.php';
         } finally {
             ob_end_clean();
         }
@@ -109,7 +112,7 @@ final class MigracionListasOpcionesTest extends TestCase
 
         $salida = $this->correrMigracion();
         $this->assertStringContainsString('ya tenían orden', $salida);
-        $this->assertSame(36, (int) Database::fetchColumn('SELECT COUNT(*) FROM listas_opciones'));
+        $this->assertSame(27, (int) Database::fetchColumn('SELECT COUNT(*) FROM listas_opciones'));
         $this->assertSame(9, (int) Database::fetchColumn("SELECT orden FROM motivos_revision_entrega WHERE nombre = 'Baño sucio'"));
         $this->assertSame(0, (int) Database::fetchColumn("SELECT activo FROM listas_opciones WHERE lista = 'saltar' AND nombre = 'Otro'"));
         $this->assertSame(1, (int) Database::fetchColumn("SELECT COUNT(*) FROM rol_permisos WHERE permiso_codigo = 'listas.editar'"));

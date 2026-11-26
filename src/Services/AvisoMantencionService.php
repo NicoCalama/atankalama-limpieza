@@ -33,9 +33,6 @@ final class AvisoMantencionService
     public const HORA_RECORDATORIO_DESDE = '08:00';
     public const HORA_RECORDATORIO_HASTA = '12:00';
 
-    /** Lo que mantención tiene que hacer: lo abierto y lo que alguien empezó. */
-    private const ESTADOS_PENDIENTES = [Ticket::ESTADO_ABIERTO, Ticket::ESTADO_EN_PROGRESO];
-
     public function __construct(
         private readonly PushService $push = new PushService(),
     ) {
@@ -63,12 +60,13 @@ final class AvisoMantencionService
     public function resumenDe(int $usuarioId): array
     {
         [$enEstados, $params] = $this->filtroPendientes();
+        $sinPrueba = HabitacionesPrueba::sqlSinPrueba('h');
         $mios = (int) Database::fetchColumn(
             "SELECT COUNT(*)
                FROM #__tickets t
           LEFT JOIN #__habitaciones h ON h.id = t.habitacion_id
               WHERE {$enEstados}
-                AND (h.id IS NULL OR h.es_prueba = 0)
+                AND (h.id IS NULL OR {$sinPrueba})
                 AND (t.asignado_a = ?
                      OR EXISTS (SELECT 1 FROM #__tickets_asignados ta WHERE ta.ticket_id = t.id AND ta.usuario_id = ?))",
             array_merge($params, [$usuarioId, $usuarioId])
@@ -78,9 +76,8 @@ final class AvisoMantencionService
                FROM #__tickets t
           LEFT JOIN #__habitaciones h ON h.id = t.habitacion_id
               WHERE {$enEstados}
-                AND (h.id IS NULL OR h.es_prueba = 0)
-                AND t.asignado_a IS NULL
-                AND NOT EXISTS (SELECT 1 FROM #__tickets_asignados ta WHERE ta.ticket_id = t.id)",
+                AND (h.id IS NULL OR {$sinPrueba})
+                AND " . TicketService::sqlSinResponsable('t'),
             $params
         );
         return ['mios' => $mios, 'sin_responsable' => $sinResponsable];
@@ -174,10 +171,14 @@ final class AvisoMantencionService
         return implode(' · ', $partes);
     }
 
-    /** @return array{0: string, 1: list<string>} */
+    /**
+     * Lo que mantención tiene que hacer: los pendientes (lo abierto y lo que alguien empezó).
+     *
+     * @return array{0: string, 1: list<string>}
+     */
     private function filtroPendientes(): array
     {
-        $ph = implode(',', array_fill(0, count(self::ESTADOS_PENDIENTES), '?'));
-        return ["t.estado IN ({$ph})", self::ESTADOS_PENDIENTES];
+        $ph = implode(',', array_fill(0, count(Ticket::ESTADOS_PENDIENTES), '?'));
+        return ["t.estado IN ({$ph})", Ticket::ESTADOS_PENDIENTES];
     }
 }

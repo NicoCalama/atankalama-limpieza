@@ -980,17 +980,10 @@ function habitacionDetalleApp(habitacionId, usuarioId) {
         },
 
         reportarProblema() {
-            // Mismo contrato que home-trabajador.php: modal-ticket-nuevo.php (incluido
-            // globalmente en layout.php) escucha este evento y precarga la habitación. Van
-            // también el hotel y el número: sin ellos el modal de un trabajador quedaba sin
-            // hotel (no puede leer /api/habitaciones) y no dejaba enviar.
-            var h = this.habitacion || {};
-            window.dispatchEvent(new CustomEvent('abrir-modal-ticket', { detail: {
-                habitacionId: this.habitacionId,
-                habitacionNumero: h.numero || null,
-                hotelId: h.hotel_id != null ? Number(h.hotel_id) : null,
-                hotelCodigo: h.hotel_codigo || null,
-            } }));
+            // Mismo contrato que home-trabajador.php: modal-ticket-nuevo.php (incluido globalmente en
+            // layout.php) escucha este evento. Con el id basta (v7.29): el modal sabe el hotel y si es una
+            // pieza o un área común, y parte en «¿Dónde?».
+            window.dispatchEvent(new CustomEvent('abrir-modal-ticket', { detail: { habitacionId: this.habitacionId } }));
         },
 
         // Trae desde Cloudbeds el estado (ocupación incluida) de todas las habitaciones
