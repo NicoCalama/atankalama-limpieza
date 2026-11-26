@@ -6,6 +6,7 @@ namespace Atankalama\Limpieza\Tests\Integration;
 
 use Atankalama\Limpieza\Core\Database;
 use Atankalama\Limpieza\Services\EsquemaService;
+use Atankalama\Limpieza\Support\SemillaClasificacion;
 use Atankalama\Limpieza\Tests\Support\TestDatabase;
 use PHPUnit\Framework\TestCase;
 
@@ -320,5 +321,148 @@ final class MigracionClasificacionTicketsV729Test extends TestCase
         $insertar($this->hotelA, TestDatabase::nodoId($this->hotelA, 'Otro lugar'), 'Dónde repetido');
         $this->expectException(\PDOException::class);
         $insertar($this->hotelA, 0, 'Lugar repetido');
+    }
+
+    // ── --sql-prod (bloque G): el SQL de producción, generado sin tocar la base ──
+
+    /** Lo que cambiaría si el modo --sql-prod tocara la base de los tests. */
+    private function fotoBase(): array
+    {
+        return [
+            Database::fetchAll('PRAGMA table_info(listas_opciones)'),
+            Database::fetchAll('SELECT * FROM listas_opciones ORDER BY id'),
+            Database::fetchAll('SELECT * FROM permisos ORDER BY codigo'),
+            Database::fetchAll('SELECT * FROM rol_permisos ORDER BY rol_id, permiso_codigo'),
+            Database::fetchAll('SELECT * FROM tickets ORDER BY id'),
+            (int) Database::fetchColumn('SELECT COUNT(*) FROM audit_log'),
+        ];
+    }
+
+    /** @return array{0: string, 1: string} el SQL generado y la salida del script */
+    private function generarSqlProd(string $extra): array
+    {
+        $dir = sys_get_temp_dir() . '/v729-sqlprod-' . bin2hex(random_bytes(4));
+        mkdir($dir);
+        $sql = $dir . '/limpieza-v729.sql';
+        try {
+            if ($extra === '') {
+                file_put_contents($dir . '/ids.txt', "# ids sintéticos\n7, 3\n900001\n3\n");
+                $extra = '--tickets-prueba=' . $dir . '/ids.txt';
+            }
+            $salida = $this->correrMigracion(['--sql-prod=' . $sql, $extra]);
+            return [(string) file_get_contents($sql), $salida];
+        } finally {
+            array_map('unlink', glob($dir . '/*') ?: []);
+            rmdir($dir);
+        }
+    }
+
+    /** @return list<string> las sentencias de un bloque del SQL generado («A» … «E») */
+    private static function bloque(string $sql, string $letra): array
+    {
+        preg_match('/^-- ' . $letra . '\) [^\n]*\n(.*?)(?:\n\n|\n?\z)/ms', $sql, $b);
+        return array_values(array_filter(array_map('trim', explode(";\n", ($b[1] ?? '') . "\n"))));
+    }
+
+    public function testSqlProdSaleCompletoEnOrdenYSinTocarLaBase(): void
+    {
+        $antes = $this->fotoBase();
+        [$sql, $salida] = $this->generarSqlProd('');
+        $this->assertSame($antes, $this->fotoBase(), 'el modo --sql-prod no toca ninguna base');
+        $this->assertStringContainsString('3 tickets de prueba', $salida);
+
+        $this->assertStringStartsNotWith("\xEF\xBB\xBF", $sql);
+        $this->assertStringNotContainsString("\r", $sql);
+        $this->assertStringNotContainsString('#__', $sql);
+        $this->assertDoesNotMatchRegularExpression('/INSERT\s+OR\b/i', $sql);
+        $this->assertStringContainsString("SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;\n", $sql);
+        // Toda tabla lleva la base escrita (sin ella, phpMyAdmin da #1044/#1109).
+        preg_match_all('/(\S*)limpieza_[a-z_]+/', $sql, $m);
+        $this->assertNotSame([], $m[1]);
+        foreach ($m[1] as $delante) {
+            $this->assertStringEndsWith('cat6852_australia.', $delante);
+        }
+
+        // Los bloques en orden: A, C, B, D, E.
+        preg_match_all('/^-- ([A-E])\) /m', $sql, $m);
+        $this->assertSame(['A', 'C', 'B', 'D', 'E'], $m[1]);
+
+        $alter = self::bloque($sql, 'A');
+        $this->assertCount(1, $alter);
+        foreach ([
+            'ALTER TABLE cat6852_australia.limpieza_listas_opciones',
+            'ADD COLUMN IF NOT EXISTS hotel_id INT NOT NULL DEFAULT 0',
+            'ADD COLUMN IF NOT EXISTS padre_id INT NOT NULL DEFAULT 0',
+            "ADD COLUMN IF NOT EXISTS pide VARCHAR(10) NULL CHECK (pide IN ('pieza', 'area'))",
+            'DROP INDEX IF EXISTS uq_listas_opciones_nombre',
+            'ADD UNIQUE KEY IF NOT EXISTS uq_listas_opciones_ruta (lista, hotel_id, padre_id, nombre)',
+        ] as $parte) {
+            $this->assertStringContainsString($parte, $alter[0]);
+        }
+        $this->assertStringNotContainsString('MODIFY', $sql);
+
+        // C: la misma semilla que dev y tests (86 nodos); B: las 2 de «Clasificación anterior».
+        $c = self::bloque($sql, 'C');
+        $this->assertCount(86, $c);
+        $this->assertCount(count(SemillaClasificacion::sentencias()), $c);
+        foreach ($c as $s) {
+            $this->assertStringStartsWith('INSERT INTO cat6852_australia.limpieza_listas_opciones ', $s);
+        }
+        $b = self::bloque($sql, 'B');
+        $this->assertCount(2, $b);
+        $this->assertStringStartsWith('INSERT INTO cat6852_australia.limpieza_listas_opciones ', $b[0]);
+        $this->assertStringStartsWith('UPDATE cat6852_australia.limpieza_listas_opciones ', $b[1]);
+
+        // D: las descripciones exactas de permisos.php, sin INSERT IGNORE (esconde errores de FK).
+        $d = self::bloque($sql, 'D');
+        $this->assertCount(7, $d);
+        $textoD = implode("\n", $d);
+        $catalogo = require dirname(__DIR__, 2) . '/database/seeds/permisos.php';
+        foreach ($catalogo as [$codigo, $descripcion]) {
+            if (in_array($codigo, [...self::PERMISOS_NUEVOS, 'listas.editar'], true)) {
+                $this->assertStringContainsString("'" . str_replace("'", "''", $descripcion) . "'", $textoD, $codigo);
+            }
+        }
+        $this->assertStringNotContainsString('IGNORE', $sql);
+        $this->assertStringNotContainsString('limpieza_roles', $sql, 'no nombra roles: van por capacidad');
+
+        // E: los ids del archivo (sin repetir, en orden); primero la fila de audit_log y después el UPDATE.
+        $e = self::bloque($sql, 'E');
+        $this->assertCount(2, $e);
+        $this->assertStringStartsWith('INSERT INTO cat6852_australia.limpieza_audit_log ', $e[0]);
+        $this->assertStringContainsString("'ticket.mover_a_prueba'", $e[0]);
+        $this->assertStringStartsWith('UPDATE cat6852_australia.limpieza_tickets t', $e[1]);
+        $this->assertStringContainsString('p.es_prueba = 1', $e[1]);
+        $this->assertStringContainsString('SET t.habitacion_id = p.id', $e[1]);
+        $this->assertStringNotContainsString('updated_at', $e[1]);
+        foreach ($e as $s) {
+            $this->assertStringContainsString('t.id IN (3,7,900001)', $s);
+        }
+        // Los prechecks 7 y 7b van comentados.
+        $this->assertMatchesRegularExpression('/^-- Precheck 7 /m', $sql);
+        $this->assertMatchesRegularExpression('/^-- Precheck 7b /m', $sql);
+    }
+
+    public function testSqlProdConHotelTraeSoloLaListaDeEseHotel(): void
+    {
+        $antes = $this->fotoBase();
+        [$sql] = $this->generarSqlProd('--hotel=hotel_b');
+        $this->assertSame($antes, $this->fotoBase());
+        preg_match_all('/^-- ([A-E])\) /m', $sql, $m);
+        $this->assertSame(['C'], $m[1]);
+        $this->assertSame(86, substr_count($sql, "AND h.codigo = 'hotel_b'"));
+        $this->assertStringNotContainsString('ticket.mover_a_prueba', $sql);
+        $this->assertStringNotContainsString('Precheck', $sql);
+    }
+
+    public function testSqlProdSinElArchivoDeIdsFalla(): void
+    {
+        $sql = sys_get_temp_dir() . '/v729-sin-ids-' . bin2hex(random_bytes(4)) . '.sql';
+        $comando = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__, 2) . '/scripts/migrate-add-clasificacion-tickets.php')
+            . ' ' . escapeshellarg('--sql-prod=' . $sql) . ' 2>&1';
+        exec($comando, $salida, $codigo);
+        $this->assertSame(1, $codigo);
+        $this->assertStringContainsString('--tickets-prueba', implode("\n", $salida));
+        $this->assertFileDoesNotExist($sql);
     }
 }
