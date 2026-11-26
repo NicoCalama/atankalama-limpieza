@@ -31,11 +31,23 @@ pieza de Cloudbeds: si apareciera una con el mismo número, se reporta como `col
 
 | Dónde | Código |
 |---|---|
-| Habitaciones (y el buscador de «Nuevo ticket», Edificios) | `HabitacionService::listar(..., incluirPrueba)` |
+| Habitaciones (y Edificios) | `HabitacionService::listar(..., incluirPrueba)` |
+| «Reportar un problema» (v7.29): la PRUEBA sale como pieza más en «¿Qué pieza?» de su hotel | `TicketService::paraReportar(conPrueba)` (`GET /api/tickets/para-reportar`) |
 | Asignaciones: pool, «Volver a limpiar» y colas | `AsignacionService::vistaConsolidada(..., incluirPrueba)` |
 | Cola de una trabajadora vista por la supervisora; equipo del Inicio de la supervisora | `HabitacionesPrueba::filtrar` |
 | Bandeja de Inspección e Inicio de Recepción | `AuditoriaService::bandejaPendientes(..., incluirPrueba)` |
 | Tickets de esa pieza | `TicketService::listar(['incluir_prueba' => …])` |
+
+**La PRUEBA en «Reportar un problema» (v7.29).** El modal ya no usa `/api/habitaciones` (que exige permisos de
+ver piezas): sus piezas y áreas salen de `GET /api/tickets/para-reportar`, con `tickets.crear`. Ese GET y la
+validación al crear usan la misma condición (`TicketService::sqlLugarDisponible`), así que la PRUEBA:
+
+- aparece en «¿Qué pieza?» **solo** para quien tiene `habitaciones.ver_prueba`; para el resto no existe;
+- si alguien sin el permiso manda su id igual (a mano, por la API), el servidor responde 404
+  `LUGAR_INVALIDO` con el mismo texto que para un lugar que no existe, para no revelar que está;
+- como su «número» tiene letras, a quien la ve el buscador de «¿Qué pieza?» le abre el teclado de letras en
+  vez del numérico;
+- precargada desde su ficha, llega igual que cualquier pieza: hotel, «Pieza PRUEBA» y se parte en «¿Dónde?».
 
 **A quién se le asigna:** solo a quien tiene el permiso (`AsignacionService::asignarManual` → 403
 `HABITACION_DE_PRUEBA`). Así su aviso de asignación, la nota para la mucama o el «vuelve a tu cola» del NO de
@@ -45,7 +57,10 @@ Recepción solo le llegan a quien prueba.
 inspectoras, la «Calidad» de supervisoras y el correo de las 23:50 (`ReportesService::hotelCond` y
 `hotelCondCreditos`); la producción de Recepción y la sección «Inspección pre-entrega»
 (`RevisionEntregaService::filtroPeriodo`); los contadores, tiempos y eficiencia del Inicio (`HomeService`); las
-alertas predictivas (piezas restantes y tiempo promedio personal).
+alertas predictivas (piezas restantes y tiempo promedio personal); y (v7.29) **todos los reportes de tickets**
+de Reportes → Operaciones → Tickets: el resumen, las tablas, el comparativo, «Por pieza o área», «Por persona»,
+las opciones que cuentan como «usadas» en los filtros, el Excel y el resumen por correo
+(`TicketsReporteService`, con `HabitacionesPrueba::sqlSinPrueba`).
 
 **Sin avisos a nadie más:** el rechazo no levanta la alerta P1 ni el push a supervisoras (sí le avisa a quien la
 limpió); «No puedo limpiarla» no levanta la P2; un NO de Recepción no avisa a las supervisoras; un ticket no
@@ -54,6 +69,25 @@ ni al cerrarlo; el aviso nocturno de «limpieza sin terminar» la deja fuera.
 
 **Lo que sigue igual:** el cierre de las 15:50 y de las 23:55 la aprueba sola si quedó por inspeccionar (sin
 efecto afuera); la historia de la pieza, la auditoría y los registros se guardan como en cualquier pieza.
+
+## Los tickets de prueba de la marcha blanca (v7.29)
+
+Durante la marcha blanca, varios tickets de prueba se levantaron sobre piezas reales o sin pieza, y habrían
+ensuciado los conteos de los reportes de tickets nuevos. En el deploy de la v7.29, el mismo SQL del runbook
+(§11.63, bloque E, generado por `scripts/migrate-add-clasificacion-tickets.php --sql-prod`) **mueve los tickets
+de prueba de la marcha blanca a la PRUEBA de su hotel** (decisión 7 de la v7.29):
+
+- La lista de tickets se eligió a mano, uno por uno, y el script la lee de un archivo **fuera del repo** (sin
+  él, falla); los tests usan ids sintéticos.
+- Antes de mover, el SQL deja **una fila por ticket en `audit_log`**: acción `ticket.mover_a_prueba`, entidad
+  `ticket`, origen `script`, sin usuario, y en `detalles_json` la pieza de antes (`habitacion_id_antes`, que
+  puede ser NULL), la de después (`habitacion_id_despues`) y `"version": "v7.29"`. Así se puede ver o deshacer
+  qué cambió.
+- Solo cambia `tickets.habitacion_id` (no toca `updated_at`, el estado, el título ni los comentarios).
+- Se puede correr dos veces: un ticket que ya está en la PRUEBA no se vuelve a mover ni repite su fila.
+- Todos estaban resueltos o cerrados y sin alertas pendientes (precheck del runbook), así que moverlos no
+  manda nada a Novedades ni avisa a nadie. Desde ahí siguen las reglas de esta página: fuera de las bandejas,
+  de los reportes, de Novedades y de los avisos, y visibles solo con `habitaciones.ver_prueba`.
 
 ## Para hacer una prueba
 

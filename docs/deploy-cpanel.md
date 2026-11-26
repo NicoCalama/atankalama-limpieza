@@ -4766,3 +4766,296 @@ la fecha y se rearma).
 3. La ficha de una pieza en limpieza abre con su checklist (como Aseo o con la habitación PRUEBA).
 
 **Desplegada el 18/11/2026** (Nicolás: ZIP `build/limpieza-v7281-delta.zip`, sin SQL, desde `9ddc0ff`). Smoke OK (Nicolás).
+
+### 11.63 Release "clasificación de tickets por hotel y reportes de tickets" → v7.29
+
+Origen: la especificación de reportes de tickets de gerencia (23/11/2026), con las decisiones de Nicolás del 23 y 24/11. Se
+construyó en 6 bloques, cada uno con su demo y su OK: A (`f255c56`), B (`7a074bf`), C (`efed602`), D (`89bc536`), E (`3fd6a6b`) y
+F (`6490d5a`), más el SQL generado y esta documentación.
+
+**Qué cambia:**
+- **Reportar un problema** pregunta el hotel, el lugar (Pieza, Áreas comunes, Recepción u Otro lugar), cuál pieza o área, dónde y,
+  si se quiere, qué pasó. El título se arma solo («Hotel · Pieza N · Dónde · Qué pasó») y es el que ven los avisos y Novedades.
+  Desde la ficha de una pieza, de un área o desde el Inicio llega con el lugar puesto. Ver `docs/tickets.md` §5.1.
+- **Cada hotel tiene su clasificación** (Lugar › Dónde › Qué pasó) en `listas_opciones` (`hotel_id`, `padre_id`, `pide`), que se
+  edita en Ajustes → Checklists y listas. Las opciones de antes quedan colgadas y apagadas de «Clasificación anterior», con su id, así
+  que los tickets viejos siguen diciendo lo mismo. Ver `docs/ajustes.md` §2.3.
+- **Reportes → Operaciones → Tickets** (`reportes.ver_tickets`), con Excel; la parte por persona solo con
+  `reportes.ver_tickets_personas`. **Resumen por correo** los lunes y el día 1 a quien tenga `reportes.recibir_tickets_correo`. Ver
+  `docs/tickets.md` §9.
+- `resuelto_at` se limpia al reabrir y se fija al cerrar directo (bloque A).
+- **Los tickets de prueba de la marcha blanca** pasan a la PRUEBA de su hotel (decisión 7), con una fila `ticket.mover_a_prueba` en
+  `audit_log` por ticket. Desde ahí quedan fuera de bandejas, reportes, Novedades y avisos.
+
+#### 11.63.1 El SQL se genera, no se escribe a mano
+
+```powershell
+php scripts/migrate-add-clasificacion-tickets.php --sql-prod=build/limpieza-v729.sql --tickets-prueba=build/v729-tickets-prueba.txt
+```
+
+- No toca ninguna base. Escribe UTF-8 sin BOM con fin de línea LF (no usar la redirección `>` de PowerShell).
+- `build/v729-tickets-prueba.txt` (fuera del repo, `build/` está en `.gitignore`) tiene los ids de la decisión 7. Sin el archivo,
+  el script falla.
+- Encabezado: `SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;` y los prechecks 7 y 7b, comentados.
+- Cinco bloques, cada uno con su comentario `-- A) …`, **en este orden**:
+  - **A) ALTER** (1 sentencia), atómico y repetible:
+    ```sql
+    ALTER TABLE cat6852_australia.limpieza_listas_opciones
+      ADD COLUMN IF NOT EXISTS hotel_id INT NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS padre_id INT NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS pide VARCHAR(10) NULL CHECK (pide IN ('pieza', 'area')),
+      DROP INDEX IF EXISTS uq_listas_opciones_nombre,
+      ADD UNIQUE KEY IF NOT EXISTS uq_listas_opciones_ruta (lista, hotel_id, padre_id, nombre);
+    ```
+  - **C) La semilla** (86 sentencias, 86 opciones por hotel): las mismas de `SemillaClasificacion`, que usan dev y los tests. Cada
+    una es un `INSERT … SELECT … WHERE NOT EXISTS` que busca su padre adentro, por ejemplo:
+    ```sql
+    INSERT INTO cat6852_australia.limpieza_listas_opciones (lista, hotel_id, padre_id, nombre, pide, activo, orden)
+    SELECT 'ticket_tipo', h.id, 0, 'Pieza', 'pieza', 1, 1 FROM cat6852_australia.limpieza_hoteles h
+     WHERE NOT EXISTS (SELECT 1 FROM cat6852_australia.limpieza_listas_opciones o WHERE o.lista = 'ticket_tipo'
+       AND o.hotel_id = h.id AND o.padre_id = 0 AND o.pide = 'pieza');
+    ```
+  - **B) «Clasificación anterior»** (2 sentencias): crea la raíz común y apagada solo si hay opciones de antes, y las cuelga de ella
+    apagadas. Va después de C: si C falla a medias, las opciones viejas siguen encendidas y el formulario viejo sigue funcionando.
+  - **D) Permisos** (7 sentencias): los 3 nuevos con `INSERT … SELECT … FROM DUAL WHERE NOT EXISTS` y la descripción de
+    `permisos.php` (como en la §11.5); cada uno va a los roles que tienen su capacidad (`reportes.ver_tickets` y
+    `reportes.recibir_tickets_correo` → `permisos.asignar_a_rol`; `reportes.ver_tickets_personas` → `reportes.ver_supervisoras`), y
+    el `UPDATE` de la descripción de `listas.editar`. Sin `INSERT IGNORE` (esconde errores de FK) y sin nombrar roles.
+  - **E) Los tickets de prueba a la PRUEBA de su hotel** (2 sentencias): primero su fila en `audit_log`
+    (`JSON_OBJECT('habitacion_id_antes', …, 'habitacion_id_despues', …, 'version', 'v7.29')`, origen `script`) y después el `UPDATE`
+    con `JOIN` a la PRUEBA del hotel del ticket. No toca `updated_at`.
+- Con `--hotel=<codigo>` (en vez de `--tickets-prueba`) genera solo el bloque C de ese hotel: es la forma de sembrar un hotel nuevo.
+
+**Reglas:** base escrita en cada tabla (§11.34); se puede correr dos veces sin duplicar; **no se vuelve a correr entero después de
+que alguien edite la lista en Ajustes**, porque el bloque C recrearía con su nombre de la semilla lo renombrado («Pieza» y «Áreas
+comunes» se salvan porque se buscan por su marca); `padre_id`, `hotel_id` y `pide` no se editan a mano.
+
+**Ensayado el 26/11/2026** en MariaDB **10.6.28** y **10.11.19** (Docker), sobre una base creada con el código de `3b20eef`
+(`init-db` + `seed`) más datos sintéticos: una opción «agregada desde Ajustes», «Otro» apagada, una PRUEBA por hotel y los tickets
+del archivo (uno en el INN) más uno que no está en la lista. El archivo se corrió **dos veces** con el cliente `mariadb`, sin
+`--force`, sin errores, y las dos veces dio: las 3 columnas, 4 filas de `uq_listas_opciones_ruta` con `Non_unique = 0`, el CHECK
+de `pide`; por hotel 86 opciones (4 lugares, 39 dónde, 43 qué pasó), 86 activas, una `pieza` y una `area`; una sola «Clasificación
+anterior», apagada, con las 10 de antes debajo y 0 activas; las otras listas iguales; cada permiso nuevo en 1 rol; 47 filas en
+`audit_log` y 47 tickets en la PRUEBA de su hotel (1 en el INN), ninguno con `updated_at` tocado, y el ticket de fuera de la lista
+sin cambios. `verificar-esquema.php` del código nuevo: «al día». Con el código nuevo sobre esa base funcionaron crear un ticket,
+la clasificación, el reporte con personas, el Excel (9 hojas) y las marcas del correo.
+
+#### 11.63.2 Antes del deploy (en tu PC)
+
+1. Fechar la fila de la v7.29 en `CHANGELOG.md` y hacer commit.
+2. Generar el SQL desde ese commit (§11.63.1).
+3. **Leer la versión de MariaDB de prod** en la portada de phpMyAdmin. Si no es 10.6 ni 10.11, ensayar antes en esa versión.
+4. **Comparar prod con `3b20eef`:** bajar de prod los archivos que el ZIP pisa y compararlos con `3b20eef`, normalizando el fin de
+   línea, como en la v6.17. Si alguno difiere, se para y se revisa antes de seguir (la vuelta atrás supone que prod es `3b20eef`).
+5. **Avisar** a supervisoras, Recepción, Aseo, Apoyo, Mantenimiento y nocheros que, cuando termine el deploy, **recarguen la app**
+   (cerrar y abrir la pestaña o la app del celular), como en la v7.4.
+6. **Renombrar o archivar las 2 áreas comunes con nombre de persona** (decisión 29) en la pantalla de áreas comunes, con un nombre
+   que diga qué es o qué se hace ahí. Si no, saldrían en el modal de todos, en los títulos (que se guardan), en Novedades, en Reportes
+   y en el Excel. **Se confirma antes de seguir.**
+
+#### 11.63.3 Precheck (phpMyAdmin y File Manager, solo lee)
+
+```sql
+-- 0) Versión: 10.3 o más, y la misma con que se ensayó.
+SELECT VERSION();
+
+-- 1) Nada de lo nuevo existe: se espera 0, 0, 0 y 0.
+SELECT (SELECT COUNT(*) FROM information_schema.columns WHERE TABLE_SCHEMA = 'cat6852_australia'
+          AND TABLE_NAME = 'limpieza_listas_opciones' AND COLUMN_NAME IN ('hotel_id', 'padre_id', 'pide')) AS columnas,
+       (SELECT COUNT(*) FROM cat6852_australia.limpieza_permisos
+         WHERE codigo IN ('reportes.ver_tickets', 'reportes.ver_tickets_personas', 'reportes.recibir_tickets_correo')) AS permisos,
+       (SELECT COUNT(*) FROM cat6852_australia.limpieza_listas_opciones WHERE lista = 'ticket_tipo'
+           AND nombre IN ('Clasificación anterior', 'Pieza', 'Áreas comunes', 'Recepción', 'Otro lugar')) AS opciones,
+       (SELECT COUNT(*) FROM cat6852_australia.limpieza_audit_log WHERE accion = 'ticket.mover_a_prueba') AS movidos;
+
+-- 2) Índices: PRIMARY, uq_listas_opciones_nombre (2 filas) e idx_listas_opciones_lista.
+SHOW INDEX FROM cat6852_australia.limpieza_listas_opciones;
+
+-- 3) Los CHECK de la tabla (informativo).
+SELECT CONSTRAINT_NAME, CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS
+ WHERE CONSTRAINT_SCHEMA = 'cat6852_australia' AND TABLE_NAME = 'limpieza_listas_opciones';
+
+-- 4) La lista de antes: se esperan 10 filas con «Otro» apagada. GUARDAR EL RESULTADO FUERA DEL REPO (vuelta atrás).
+SELECT id, nombre, activo, orden FROM cat6852_australia.limpieza_listas_opciones WHERE lista = 'ticket_tipo' ORDER BY orden, id;
+
+-- 5) Las otras listas (se comparan después).
+SELECT lista, COUNT(*) AS opciones, SUM(activo) AS activas FROM cat6852_australia.limpieza_listas_opciones
+ WHERE lista <> 'ticket_tipo' GROUP BY lista ORDER BY lista;
+
+-- 6) Una PRUEBA por hotel.
+SELECT h.codigo, COUNT(p.id) AS pruebas FROM cat6852_australia.limpieza_hoteles h
+  LEFT JOIN cat6852_australia.limpieza_habitaciones p ON p.hotel_id = h.id AND p.es_prueba = 1
+ GROUP BY h.codigo;
+
+-- 8) Roles con las capacidades: se espera solo Admin en las dos.
+SELECT rp.permiso_codigo, r.nombre FROM cat6852_australia.limpieza_rol_permisos rp
+  JOIN cat6852_australia.limpieza_roles r ON r.id = rp.rol_id
+ WHERE rp.permiso_codigo IN ('permisos.asignar_a_rol', 'reportes.ver_supervisoras') ORDER BY 1, 2;
+
+-- 9) Tickets cuyo tipo es de otra lista: se espera 0.
+SELECT COUNT(*) FROM cat6852_australia.limpieza_tickets t
+  JOIN cat6852_australia.limpieza_listas_opciones o ON o.id = t.tipo_id WHERE o.lista <> 'ticket_tipo';
+```
+
+- **7 y 7b** van comentados al principio de `build/limpieza-v729.sql`. 7: los tickets de prueba por hotel; se espera el total del
+  archivo, uno en el INN y 0 ya en la PRUEBA. 7b: cuántos siguen abiertos o en progreso y cuántas alertas «ticket nuevo» tienen
+  abiertas; se espera 0 y 0 (el 24/11 dio 0, decisión 31). Mover un ticket a la PRUEBA no resuelve su alerta: si diera más de 0,
+  esos tickets se cierran **desde la app después del deploy** (en la PRUEBA, cerrar no manda nada a Novedades).
+- **10)** En File Manager, `app_core/.env`: `AUDIT_RETENTION_DAYS=0` (o ausente, que vale 0). La 1.ª respuesta y quién marcó
+  resuelto se leen de `audit_log`.
+
+#### 11.63.4 Respaldo, SQL y ZIP
+
+**Cuándo:** fuera del horario laboral de Chile. **Nunca** entre 15:45 y 16:05, entre 23:45 y 00:00, ni entre 02:55 y 03:45 (cron
+de limpieza a las 03:00 y respaldo con `mysqldump` a las 03:30: un ALTER durante el dump puede hacerlo fallar). Respaldo, SQL y ZIP,
+seguidos.
+
+**Paso 0, respaldo:** justo antes del SQL, en phpMyAdmin, exportar `limpieza_tickets`, `limpieza_listas_opciones`,
+`limpieza_permisos` y `limpieza_rol_permisos` y guardarlas **fuera del repo**. Mirar en `backup.log` que el respaldo de la noche
+anterior dice «OK» y tiene tamaño normal.
+
+**SQL, ANTES del ZIP:** pegar `build/limpieza-v729.sql` **entero** en una sola ejecución, con la base `cat6852_australia` elegida
+en el panel izquierdo (si es muy largo, Importar). Anotar la hora.
+
+**Comprobación:**
+
+```sql
+-- a) 3 columnas, 4 filas de uq_listas_opciones_ruta con Non_unique = 0 y el CHECK de pide (el health no lo vería).
+SELECT COLUMN_NAME, COLUMN_TYPE FROM information_schema.columns WHERE TABLE_SCHEMA = 'cat6852_australia'
+   AND TABLE_NAME = 'limpieza_listas_opciones' AND COLUMN_NAME IN ('hotel_id', 'padre_id', 'pide');
+SHOW INDEX FROM cat6852_australia.limpieza_listas_opciones WHERE Key_name LIKE 'uq_listas_opciones%';
+SELECT CONSTRAINT_NAME, CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS
+ WHERE CONSTRAINT_SCHEMA = 'cat6852_australia' AND TABLE_NAME = 'limpieza_listas_opciones' AND CHECK_CLAUSE LIKE '%pide%';
+
+-- b) Por hotel: 86, 4, 39, 43, 86 activas, 1 pieza y 1 area.
+SELECT h.codigo, COUNT(o.id) AS total, SUM(o.padre_id = 0) AS lugares,
+       SUM(o.padre_id <> 0 AND p.padre_id = 0) AS donde, SUM(o.padre_id <> 0 AND p.padre_id <> 0) AS que_paso,
+       SUM(o.activo) AS activas, SUM(o.pide = 'pieza') AS pieza, SUM(o.pide = 'area') AS area
+  FROM cat6852_australia.limpieza_hoteles h
+  JOIN cat6852_australia.limpieza_listas_opciones o ON o.lista = 'ticket_tipo' AND o.hotel_id = h.id
+  LEFT JOIN cat6852_australia.limpieza_listas_opciones p ON p.id = o.padre_id
+ GROUP BY h.codigo;
+
+-- c) «Clasificación anterior»: 1 raíz, apagada, con 10 debajo y 0 activas.
+SELECT r.id, r.activo, COUNT(c.id) AS debajo, COALESCE(SUM(c.activo), 0) AS activas
+  FROM cat6852_australia.limpieza_listas_opciones r
+  LEFT JOIN cat6852_australia.limpieza_listas_opciones c ON c.padre_id = r.id
+ WHERE r.lista = 'ticket_tipo' AND r.hotel_id = 0 AND r.padre_id = 0 GROUP BY r.id, r.activo;
+
+-- d) Las otras listas: igual que el precheck 5 (se repite esa consulta).
+
+-- e) Cada permiso nuevo en 1 rol.
+SELECT p.codigo, COUNT(rp.rol_id) AS roles FROM cat6852_australia.limpieza_permisos p
+  LEFT JOIN cat6852_australia.limpieza_rol_permisos rp ON rp.permiso_codigo = p.codigo
+ WHERE p.codigo IN ('reportes.ver_tickets', 'reportes.ver_tickets_personas', 'reportes.recibir_tickets_correo') GROUP BY p.codigo;
+
+-- f) Filas de audit_log y tickets en la PRUEBA de su hotel: los dos iguales al total del archivo.
+SELECT (SELECT COUNT(*) FROM cat6852_australia.limpieza_audit_log WHERE accion = 'ticket.mover_a_prueba') AS filas,
+       (SELECT COUNT(*) FROM cat6852_australia.limpieza_tickets t
+          JOIN cat6852_australia.limpieza_audit_log a ON a.accion = 'ticket.mover_a_prueba' AND a.entidad = 'ticket' AND a.entidad_id = t.id
+          JOIN cat6852_australia.limpieza_habitaciones p ON p.id = t.habitacion_id AND p.es_prueba = 1 AND p.hotel_id = t.hotel_id) AS en_prueba;
+```
+
+**ZIP enseguida:** sin el SQL el código nuevo da 503 (faltan columnas y permisos), y entre el SQL y el ZIP el formulario viejo
+muestra la lista nueva plana (172 botones de los dos hoteles).
+- `build/limpieza-v729-delta.zip`, con `git -c core.autocrlf=false archive --prefix=limpieza/app_core/ <commit>` (se extrae en
+  `public_html/`). La lista sale de
+  `git diff --name-only --diff-filter=AM 3b20eef <commit> -- CHANGELOG.md database docs/database-schema.sql docs/database-schema.mariadb.sql scripts src views`
+  (43 archivos al cierre del bloque G). `3b20eef` tiene el mismo código que lo desplegado en `9ddc0ff`.
+- `git diff --name-only 3b20eef <commit> -- public deployment` sale **vacío**: sin estáticos y sin cambio de `CACHE_VERSION` (el
+  JS del modal se sirve desde `views/recursos/` con `?v=filemtime`). `--diff-filter=D` también sale vacío.
+- Sin `.env`, sin `vendor/` y **sin cambios en los cron**: el resumen de tickets se cuelga del tick de `sync-cloudbeds.php`. El primer
+  tick después del deploy crea las marcas del correo **sin enviar**.
+
+#### 11.63.5 Smoke
+
+1. Badge **v7.29** en incógnito y `/api/health` 200 con `checks.esquema.ok: true`.
+2. Admin, en la ficha de la PRUEBA: «Reportar un problema» abre en «¿Dónde?». Crear un ticket Inodoro › Fuga de agua: el título
+   trae el hotel, «Pieza N», el dónde y el qué pasó, y la lista dice «Pieza».
+3. Admin, en /tickets → «Nuevo»: pide el hotel. En Áreas comunes, unas letras sugieren áreas; en Pieza, unos números sugieren
+   piezas. Cancelar.
+4. Admin, desde la ficha de un área común: abre en «¿Dónde?» con el área puesta. Cancelar.
+5. Como Aseo, o como una Supervisora sin `habitaciones.ver_prueba`, desde el Inicio: llega sin error, con su pieza puesta y sin la
+   PRUEBA. El GET `/api/tickets/para-reportar` no da 403 a Aseo, Apoyo ni Mantenimiento. Cancelar.
+6. Ajustes → Checklists y listas: el hotel elegido se ve en grande y aparecen 4 lugares; Pieza y Áreas comunes llevan su distintivo
+   y no se apagan; «Abrir» baja a Dónde y a Qué pasó. **No editar.**
+7. Reportes → Operaciones → Tickets carga con «Por persona». El Excel baja y no trae ninguno de los tickets de prueba. La Supervisora
+   ve Toallas y no ve Tickets.
+8. Ajustes → Alertas muestra el alza en 50 y la muestra mínima en 5.
+9. Después del primer tick:
+   `SELECT clave, valor FROM cat6852_australia.limpieza_cloudbeds_config WHERE clave LIKE 'tickets_correo_%'` muestra las dos
+   marcas y no salió ningún correo. El lunes, o el día 1, desde las 08:00, llega el resumen sin nombres ni adjunto.
+10. El ticket del paso 2 **no se borra**: se **cierra desde la app**. Queda en la PRUEBA, fuera de bandejas (salvo para quien ve la
+    PRUEBA), reportes, Novedades y avisos.
+
+#### 11.63.6 Tickets de la ventana
+
+Después del smoke. Lista los tickets creados desde que se sembró la lista (no hay que anotar la hora del ZIP) y marca el formulario
+que creó cada uno, el nivel del tipo y si el lugar calza con la pieza o el área:
+
+```sql
+SELECT x.id, x.creado_utc, x.hotel, x.pieza_o_area, x.titulo, x.opcion, x.ojo_hotel, x.nivel, x.formulario,
+       CASE
+         WHEN x.nivel = 'sin tipo' THEN ''
+         WHEN x.lugar_pide = 'pieza' AND (x.hab_id IS NULL OR x.es_area = 1) THEN 'falta la pieza'
+         WHEN x.lugar_pide = 'area'  AND (x.hab_id IS NULL OR x.es_area = 0) THEN 'falta el área'
+         WHEN x.lugar_pide IS NULL AND x.hab_id IS NOT NULL THEN 'sobra la pieza o el área'
+         ELSE '' END AS ojo_lugar
+  FROM (
+    SELECT t.id, t.created_at AS creado_utc, h.nombre AS hotel, hab.id AS hab_id, hab.numero AS pieza_o_area,
+           hab.es_espacio_comun AS es_area, t.titulo, o.nombre AS opcion,
+           CASE WHEN o.id IS NOT NULL AND o.hotel_id <> t.hotel_id THEN 'otro hotel' ELSE '' END AS ojo_hotel,
+           CASE WHEN o.id IS NULL THEN 'sin tipo' WHEN o.padre_id = 0 THEN 'Lugar'
+                WHEN p.padre_id = 0 THEN 'Dónde' ELSE 'Qué pasó' END AS nivel,
+           CASE WHEN o.padre_id = 0 THEN o.pide WHEN p.padre_id = 0 THEN p.pide ELSE g.pide END AS lugar_pide,
+           CASE WHEN t.titulo LIKE CONCAT(h.nombre, ' · %') THEN 'nuevo' ELSE 'viejo' END AS formulario
+      FROM cat6852_australia.limpieza_tickets t
+      JOIN cat6852_australia.limpieza_hoteles h ON h.id = t.hotel_id
+      LEFT JOIN cat6852_australia.limpieza_habitaciones hab ON hab.id = t.habitacion_id
+      LEFT JOIN cat6852_australia.limpieza_listas_opciones o ON o.id = t.tipo_id
+      LEFT JOIN cat6852_australia.limpieza_listas_opciones p ON p.id = o.padre_id
+      LEFT JOIN cat6852_australia.limpieza_listas_opciones g ON g.id = p.padre_id
+     WHERE t.created_at >= (SELECT MIN(m.created_at) FROM cat6852_australia.limpieza_listas_opciones m
+                             WHERE m.lista = 'ticket_tipo' AND m.hotel_id <> 0)
+  ) x
+ ORDER BY x.id;
+```
+
+- Si no trae tickets «viejos», no se hace nada.
+- **Se corrige TODO ticket «viejo»**, no solo los que quedaron en un Lugar o en el otro hotel: su título no dice dónde fue y, como
+  su tipo ya es un nodo de hotel, la lista nueva le escondería la línea hotel/pieza. Ticket por ticket (mirando la foto o el
+  comentario), con esta plantilla:
+  ```sql
+  INSERT INTO cat6852_australia.limpieza_audit_log (usuario_id, accion, entidad, entidad_id, detalles_json, origen)
+  SELECT NULL, 'ticket.corregir_clasificacion', 'ticket', t.id,
+         JSON_OBJECT('tipo_id_antes', t.tipo_id, 'tipo_id_despues', <nodo>,
+                     'habitacion_id_antes', t.habitacion_id, 'habitacion_id_despues', <pieza_o_area_o_NULL>,
+                     'titulo_antes', t.titulo, 'version', 'v7.29'), 'script'
+    FROM cat6852_australia.limpieza_tickets t WHERE t.id = <id>;
+  UPDATE cat6852_australia.limpieza_tickets
+     SET descripcion = CASE WHEN descripcion = titulo THEN '<título nuevo>' ELSE descripcion END, -- PRIMERO: MariaDB asigna de izquierda a derecha
+         titulo = '<título nuevo>', tipo_id = <nodo>, habitacion_id = <pieza_o_area_o_NULL>
+   WHERE id = <id>;
+  ```
+  - `<nodo>` es un nodo del árbol **del hotel del ticket**, de nivel Dónde o Qué pasó.
+  - `<título nuevo>` sigue el formato de `TicketService::armarTitulo` («Hotel · Pieza N · Dónde · Qué pasó»).
+  - Novedades ya recibió el título viejo: no se reenvía.
+
+#### 11.63.7 Vuelta atrás
+
+- **Código:** `build/limpieza-v729-vuelta-atras.zip`, con los archivos **modificados** por la v7.29 tal como estaban en `3b20eef`
+  (`git diff --name-only --diff-filter=M 3b20eef <commit> -- …` con las mismas carpetas del ZIP; la v7.29 no borra archivos). Los
+  archivos nuevos quedan sin uso. Supone que prod era `3b20eef` (§11.63.2 paso 4).
+- **El SQL puede quedarse**, pero el formulario viejo mostraría la lista nueva plana (172 botones).
+- **Si se quiere el formulario de antes:**
+  0. Guardar, fuera del repo, los ids de los nodos de hotel **activos**:
+     `SELECT id FROM cat6852_australia.limpieza_listas_opciones WHERE lista = 'ticket_tipo' AND hotel_id <> 0 AND activo = 1;`
+  1. `UPDATE cat6852_australia.limpieza_listas_opciones SET activo = 0 WHERE lista = 'ticket_tipo' AND hotel_id <> 0;`
+  2. `UPDATE cat6852_australia.limpieza_listas_opciones SET padre_id = 0 WHERE lista = 'ticket_tipo' AND hotel_id = 0 AND padre_id <> 0;`
+  3. `UPDATE cat6852_australia.limpieza_listas_opciones SET activo = 1 WHERE id IN (<las activas del precheck 4>);`
+- **Para volver a desplegar:** correr los bloques A, B, D y E del archivo (B vuelve a colgar y apagar las viejas; E no hace nada la
+  segunda vez), **nunca C** si la lista ya existe, y después
+  `UPDATE cat6852_australia.limpieza_listas_opciones SET activo = 1 WHERE id IN (<ids guardados en el paso 0>);`. Así no se
+  reactivan las opciones que el Admin había apagado a propósito.
+
+**Al final se escribe** «Desplegada el …».

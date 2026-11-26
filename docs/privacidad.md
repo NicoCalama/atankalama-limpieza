@@ -3,6 +3,7 @@
 **Aplicación:** Atankalama Limpieza (sistema interno de gestión de housekeeping)
 **Versión:** 1.0
 **Fecha de vigencia:** 25 de abril de 2026
+**Última actualización:** noviembre de 2026 (v7.29 de la aplicación: correos de resumen, reportes de tickets por persona y envío de tickets a Novedades)
 **Audiencia:** trabajadores y trabajadoras de Atankalama Corp con cuenta en la aplicación.
 
 Este documento explica, en lenguaje claro, qué datos personales tratamos cuando usas la aplicación, para qué los usamos, con quién se comparten y qué derechos tienes sobre ellos. Está pensado para que cualquier persona del equipo lo lea y lo entienda, sin necesidad de conocimientos técnicos ni legales.
@@ -34,7 +35,7 @@ A continuación se listan los datos personales que la aplicación procesa, agrup
 |------|--------|-----------|
 | RUT | Lo ingresa el administrador al crear la cuenta | Identificador único de inicio de sesión |
 | Nombre | Lo ingresa el administrador | Mostrar tu nombre en pantallas, asignaciones y notificaciones |
-| Correo electrónico (opcional) | Lo ingresa el administrador | Enviar la contraseña temporal al crearse la cuenta o al resetearla |
+| Correo electrónico (opcional) | Lo ingresa el administrador | Enviar la contraseña temporal al crearse la cuenta o al resetearla y, solo a quienes tienen el permiso correspondiente, los resúmenes automáticos (inspecciones pendientes de cada noche y resumen de tickets; ver sección 5.3) |
 | Hash de contraseña | Lo genera el sistema con `bcrypt` | Verificar tu identidad sin guardar la contraseña en claro |
 | Hotel por defecto | Lo configura el administrador | Mostrar primero el hotel donde sueles trabajar |
 | Tema preferido (claro/oscuro/auto) | Lo eliges tú | Personalizar tu interfaz |
@@ -58,6 +59,8 @@ A continuación se listan los datos personales que la aplicación procesa, agrup
 | Inicio y fin de cada limpieza (ocultos al trabajador) | `ejecuciones_checklist` | Calcular tu tiempo promedio personal y alimentar las alertas predictivas (ver sección 4) |
 | Auditorías recibidas | `auditorias` | Dejar registro del veredicto (aprobada / aprobada con observación / rechazada) |
 | Tickets de mantenimiento que levantas | `tickets` | Que el equipo correspondiente reciba y resuelva el ticket |
+| Quién reportó cada ticket (v7.29: «Quién reporta») | `tickets` | Reportes de tickets por persona: cuántos tickets levantó cada quien en el período. Solo con el permiso `reportes.ver_tickets_personas` |
+| Quién marcó «resuelto» cada ticket y quién es responsable de los pendientes (v7.29: «Por persona») | `audit_log`, `tickets`, `tickets_asignados` | Reportes de tickets por persona: cuántos tickets marcó resueltos cada quien y cuántos pendientes tiene a cargo hoy. Solo con el permiso `reportes.ver_tickets_personas` (ver sección 4) |
 
 ### 2.4. Datos del copilot conversacional (asistente IA)
 
@@ -128,13 +131,15 @@ Esta sección merece transparencia especial, porque es lo más sensible que la a
 - **No se publican** ni se comparten con terceros ajenos a la operación.
 - **No se cruzan** con datos de tu vida fuera del trabajo.
 
+**Tiempos de los tickets por persona (v7.29):** en Reportes → Operaciones → Tickets, la sección «Por persona» muestra, para cada quien que marcó un ticket como «resuelto», cuántos marcó y las horas promedio y máxima **desde que el ticket se creó** hasta esa marca; y, para cada responsable, cuántos tickets pendientes tiene hoy y hace cuántos días se crearon. Estas horas y días **miden el ticket, no el trabajo de nadie**: cuentan desde que alguien reportó el problema, incluyen la espera hasta que alguien lo tomó y no dicen cuánto tiempo trabajó una persona en él. Con pocos tickets la cifra se marca como «pocos datos». Esta sección, en pantalla y en el Excel, **solo la ve quien tiene el permiso `reportes.ver_tickets_personas`** (por defecto, el Administrador) y **nunca va en los correos**. Rigen las mismas reglas de «Qué NO se hace con estos datos» de arriba.
+
 Si alguna vez sospechas que estos datos se están usando con fines distintos a los descritos aquí, puedes ejercer tu derecho de oposición (sección 7) y pedir aclaraciones al administrador.
 
 ---
 
 ## 5. Transferencias a terceros y transferencia internacional
 
-La aplicación se comunica con tres servicios externos. Te detallamos cada uno con qué información sale y dónde queda.
+La aplicación se comunica con tres servicios externos y con una aplicación interna de la empresa (Novedades, sección 5.4). Te detallamos cada uno con qué información sale y dónde queda.
 
 ### 5.1. Cloudbeds (sistema de gestión hotelera — PMS)
 
@@ -157,10 +162,37 @@ Esta es la transferencia más relevante y queremos ser muy claros.
 
 ### 5.3. Servidor de correo (SMTP)
 
-- **Cuándo ocurre:** cuando se crea tu cuenta o se resetea tu contraseña, y solo si tienes correo configurado.
+El servidor de correo se usa para tres tipos de correo. Todos viajan por conexión cifrada al servidor SMTP (STARTTLS o SMTPS, según configuración) y solo salen si la persona destinataria tiene correo registrado.
+
+**a) Contraseña temporal**
+
+- **Cuándo ocurre:** cuando se crea tu cuenta o se resetea tu contraseña.
 - **Qué se transfiere:** tu nombre, tu correo y la contraseña temporal de un solo uso.
-- **Cómo viaja:** por conexión cifrada al servidor SMTP (STARTTLS o SMTPS, según configuración).
 - **Recomendación:** cambia la contraseña temporal apenas inicies sesión por primera vez. El sistema te lo va a pedir.
+
+**b) Inspecciones pendientes (cada noche a las 23:50)**
+
+- **A quién llega:** a los administradores activos con correo registrado.
+- **Qué lleva:** el nombre de quien lo recibe (en el saludo) y, por turno (mañana y tarde), cuántas piezas se limpiaron ese día y cuáles quedaron sin inspeccionar a tiempo: hotel, número de pieza, si era nochero, hora de término de la limpieza y estado de la inspección.
+- **Qué NO lleva:** el nombre de quien limpió ni de quien inspeccionó, ni datos de huéspedes. No lleva archivos adjuntos.
+
+**c) Resumen de tickets (v7.29: el semanal los lunes y el mensual el día 1, desde las 08:00)**
+
+- **A quién llega:** a quienes tienen el permiso `reportes.recibir_tickets_correo` (por defecto, el Administrador).
+- **Qué lleva:** el nombre de quien lo recibe (en el saludo) y cifras agregadas del período: totales, tickets por hotel, por lugar (Lugar › Dónde › Qué pasó) y la comparación con el período anterior, con un botón a la pestaña Tickets de Reportes.
+- **Qué NO lleva:** **ningún nombre de persona** (ni de quien reportó ni de quien resolvió), **ningún número de pieza ni nombre de área común**, ni el título ni el comentario de los tickets. **No lleva archivos adjuntos**: el detalle y el Excel se ven dentro de la app, con sus permisos.
+
+### 5.4. Novedades (aplicación interna de Recepción)
+
+Novedades es otra aplicación de Atankalama Corp, en el mismo servidor, donde Recepción lleva sus propios reportes. No es un tercero, pero los datos salen de esta aplicación y quedan también allá, por eso lo detallamos.
+
+- **Cuándo ocurre:** dos veces por ticket: **al crearlo** (después de subir sus fotos) y **al cerrarlo** (estado «Cerrado»; marcarlo «Resuelto» no envía nada). El cierre llega como una novedad nueva de seguimiento, ligada a la primera.
+- **Qué se transfiere:** el número del ticket, el hotel y su **título**, que desde la v7.29 dice el hotel, la pieza (con su número) o el área común (con su nombre) y el problema (por ejemplo, «Hotel · Pieza 101 · Ducha · Sin agua caliente»); el **comentario** que escribió quien reportó (si no escribió nada, va el título); y las **fotos** del ticket (al cerrar, todas: las de creación y las de cierre). Del lado de Novedades queda con área, departamento e importancia fijos.
+- **Qué NO se transfiere:** el nombre ni el RUT de quien reportó, de quien lo resolvió ni de los responsables, y los tiempos del ticket.
+- **La habitación de prueba (PRUEBA) nunca viaja:** sus tickets no se envían ni al crearlos ni al cerrarlos.
+- **Si falla:** el ticket se crea o se cierra igual; el error queda en el log técnico.
+
+**Recomendación:** como el comentario y las fotos llegan a Recepción tal cual, no escribas en el comentario ni fotografíes datos personales de huéspedes ni de compañeros que no hagan falta para resolver el problema.
 
 ---
 
