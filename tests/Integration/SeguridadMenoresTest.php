@@ -25,6 +25,7 @@ use Atankalama\Limpieza\Services\HomeService;
 use Atankalama\Limpieza\Services\ImagenAdjuntoService;
 use Atankalama\Limpieza\Services\ImagenException;
 use Atankalama\Limpieza\Services\NotificacionesService;
+use Atankalama\Limpieza\Services\RbacService;
 use Atankalama\Limpieza\Services\ReportesService;
 use Atankalama\Limpieza\Services\TicketService;
 use Atankalama\Limpieza\Services\UsuarioService;
@@ -82,7 +83,7 @@ final class SeguridadMenoresTest extends TestCase
         Database::execute("UPDATE usuarios SET email = 'admin@ejemplo.cl' WHERE id = ?", [$this->adminId]);
         Database::execute("UPDATE roles SET nombre = 'Gerencia' WHERE nombre = 'Admin'");
 
-        $ids = array_column((new ReportesService())->destinatariosAdminConEmail(), 'id');
+        $ids = array_column((new ReportesService())->destinatariosConEmail(RbacService::PERMISO_ADMIN), 'id');
         $this->assertSame([$this->adminId], array_map('intval', $ids));
     }
 

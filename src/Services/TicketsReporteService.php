@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Atankalama\Limpieza\Services;
 
 use Atankalama\Limpieza\Core\Database;
+use Atankalama\Limpieza\Core\Logger;
 use Atankalama\Limpieza\Helpers\Fechas;
 use Atankalama\Limpieza\Models\Ticket;
 
@@ -30,6 +31,12 @@ final class TicketsReporteService
 {
     public const CLAVE_ALZA = 'reportes_tickets_alza_pct';
     public const CLAVE_MUESTRA = 'reportes_tickets_min_muestra';
+
+    /** Correos (dec. 9): marcas en cloudbeds_config del último período enviado, la hora y el permiso. */
+    public const MARCA_SEMANA = 'tickets_correo_semana';
+    public const MARCA_MES = 'tickets_correo_mes';
+    public const HORA_CORREO = '08:00';
+    public const PERMISO_CORREO = 'reportes.recibir_tickets_correo';
 
     public const ANTERIOR = 'e:anterior';
     public const SIN_CLASIFICAR = 'e:sin_clasificar';
@@ -326,6 +333,92 @@ final class TicketsReporteService
         }
         $hojas['Datos'] = $datos;
         return $hojas;
+    }
+
+    // ───────────────────────────── Correos ─────────────────────────────
+
+    /**
+     * Los resúmenes por correo (dec. 9), desde el tick de sync-cloudbeds.php. El semanal sale el lunes desde las
+     * 08:00 sobre lunes a domingo de la semana anterior; el mensual, el día 1 desde las 08:00 sobre el mes anterior
+     * (un lunes 1 salen los dos). Solo el período más reciente ya «debido», sin acumular atrasados: un lunes sin
+     * tick sale el martes. La primera vez la marca se crea con ese período SIN enviar (el deploy no dispara correos).
+     * Una falla de envío queda en el log y no se reintenta.
+     *
+     * @return array{semanal: ?int, mensual: ?int} null = no tocaba; un número = correos enviados
+     */
+    public function enviarResumenesSiToca(string $hoy, string $hora, ?EmailService $email = null): array
+    {
+        $email ??= new EmailService();
+        $dia = new \DateTimeImmutable($hoy . ' 12:00:00');
+        $antesDeLaHora = $hora < self::HORA_CORREO;
+        $lunes = $dia->modify('-' . ((int) $dia->format('N') - 1) . ' days');
+        $semana = $lunes->modify($antesDeLaHora && $dia == $lunes ? '-14 days' : '-7 days');
+        $mes = $dia->modify('first day of this month')->modify($antesDeLaHora && $dia->format('j') === '1' ? '-2 months' : '-1 month');
+
+        $salida = ['semanal' => null, 'mensual' => null];
+        if ($this->reclamarEnvio(self::MARCA_SEMANA, $semana->format('Y-m-d'))) {
+            $salida['semanal'] = $this->enviarResumen($email, $semana->format('Y-m-d'), $semana->modify('+6 days')->format('Y-m-d'), $hoy, false);
+        }
+        if ($this->reclamarEnvio(self::MARCA_MES, $mes->format('Y-m'))) {
+            $salida['mensual'] = $this->enviarResumen($email, $mes->format('Y-m-d'), $mes->format('Y-m-t'), $hoy, true);
+        }
+        return $salida;
+    }
+
+    /**
+     * true si este tick se queda con el envío del período. La primera vez crea la marca con el período ya debido
+     * (INSERT OR IGNORE: dos ticks cruzados no chocan) y no envía; después, solo el UPDATE que logra mover la marca
+     * hacia adelante envía, así dos ticks no duplican.
+     */
+    private function reclamarEnvio(string $clave, string $debido): bool
+    {
+        Database::execute(
+            'INSERT OR IGNORE INTO #__cloudbeds_config (clave, valor, descripcion) VALUES (?, ?, ?)',
+            [$clave, $debido, 'Último período enviado del resumen de tickets por correo (v7.29)']
+        );
+        return Database::execute(
+            "UPDATE #__cloudbeds_config SET valor = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE clave = ? AND valor < ?",
+            [$debido, $clave, $debido]
+        ) === 1;
+    }
+
+    /**
+     * Un correo por destinatario con el reporte del período (todos los hoteles, sin filtros ni personas). La marca
+     * ya se movió: lo que falle aquí queda en el log de la app (no se reintenta, como un fallo de SMTP).
+     */
+    private function enviarResumen(EmailService $email, string $desde, string $hasta, string $hoy, bool $esMes): int
+    {
+        if (!$email->habilitado()) {
+            Logger::error('tickets', 'Resumen de tickets por correo sin enviar: el correo no está configurado', ['desde' => $desde, 'hasta' => $hasta]);
+            return 0;
+        }
+        try {
+            $rep = $this->reporte($desde, $hasta, 'ambos', [], $hoy);
+            $destinatarios = (new ReportesService())->destinatariosConEmail(self::PERMISO_CORREO);
+        } catch (\Throwable $ex) {
+            Logger::error('tickets', 'Resumen de tickets por correo sin enviar: falló el reporte', ['desde' => $desde, 'hasta' => $hasta, 'error' => $ex->getMessage()]);
+            throw $ex;
+        }
+        $n = $rep['resumen']['total'];
+        $corta = static fn (string $f): string => substr($f, 8, 2) . '/' . substr($f, 5, 2);
+        if ($esMes) {
+            $mes = HorasExtrasService::nombreMes(substr($desde, 0, 7));
+            $asunto = 'Tickets de ' . $mes . ': ' . $n;
+            $subtitulo = 'Resumen de ' . $mes;
+        } else {
+            $asunto = 'Tickets de la semana ' . $corta($desde) . ' al ' . $corta($hasta) . ': ' . $n;
+            $subtitulo = 'Resumen de la semana del ' . $corta($desde) . ' al ' . $corta($hasta) . '/' . substr($hasta, 0, 4);
+        }
+        $enviados = 0;
+        foreach ($destinatarios as $d) {
+            if ($email->enviarResumenTickets((string) $d['email'], (string) $d['nombre'], $asunto, $subtitulo, $rep)) {
+                $enviados++;
+                continue;
+            }
+            Logger::error('tickets', 'No se pudo enviar el resumen de tickets por correo', ['usuario_id' => (int) $d['id'], 'asunto' => $asunto]);
+        }
+        Logger::info('tickets', 'Resumen de tickets por correo', ['asunto' => $asunto, 'enviados' => $enviados]);
+        return $enviados;
     }
 
     /**

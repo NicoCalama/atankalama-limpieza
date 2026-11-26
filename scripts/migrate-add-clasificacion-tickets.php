@@ -138,6 +138,7 @@ if ($esMaria) {
 $permisosNuevos = [
     'reportes.ver_tickets' => 'permisos.asignar_a_rol', // dec. 1: parte en Admin; al resto se le asigna a mano
     'reportes.ver_tickets_personas' => 'reportes.ver_supervisoras', // dec. 2: quien ya ve KPIs por persona
+    'reportes.recibir_tickets_correo' => 'permisos.asignar_a_rol', // dec. 9: parte en Admin
 ];
 $catalogo = require __DIR__ . '/../database/seeds/permisos.php';
 

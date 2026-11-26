@@ -27,6 +27,7 @@ require __DIR__ . '/../vendor/autoload.php';
 use Atankalama\Limpieza\Core\Config;
 use Atankalama\Limpieza\Core\Logger;
 use Atankalama\Limpieza\Services\EmailService;
+use Atankalama\Limpieza\Services\RbacService;
 use Atankalama\Limpieza\Services\ReportesService;
 
 Config::load(dirname(__DIR__));
@@ -40,7 +41,7 @@ $email    = new EmailService();
 // 'ambos' hoteles: el correo consolida las dos propiedades en una sola tabla por
 // turno (igual que el resto de reportes cuando no se filtra por hotel).
 $reporte       = $reportes->auditoriasPendientes($fecha, 'ambos');
-$destinatarios = $reportes->destinatariosAdminConEmail();
+$destinatarios = $reportes->destinatariosConEmail(RbacService::PERMISO_ADMIN);
 
 if ($destinatarios === []) {
     echo "Sin destinatarios (ningún Admin activo con email registrado). Nada que enviar.\n";

@@ -9,13 +9,17 @@ declare(strict_types=1);
  *   php scripts/sync-cloudbeds.php              # respeta el intervalo configurado (throttle)
  *   php scripts/sync-cloudbeds.php --force      # ignora el throttle y sincroniza ya
  *   php scripts/sync-cloudbeds.php --hotel=1_sur
- *   php scripts/sync-cloudbeds.php --fecha=2026-09-08 --hora=18:05   # simula fecha/hora (nocheros)
+ *   php scripts/sync-cloudbeds.php --fecha=2026-09-08 --hora=18:05   # simula fecha/hora (nocheros, correos)
  *
  * Pensado para un crontab de tick corto (p. ej. cada 10 min):
  *   *\/10 * * * * php /ruta/scripts/sync-cloudbeds.php
  * El script decide si le toca según cloudbeds_config.sync_intervalo_minutos (default 30,
  * editable vía PUT /api/cloudbeds/config) — así la cadencia se cambia desde la app sin
  * tocar el crontab. Ver docs/cloudbeds.md §4.1.
+ *
+ * En cada tick, antes del throttle, también corren los trabajos que no dependen de Cloudbeds: el barrido y el
+ * aviso de nocheros, el recordatorio de tickets a mantención y (v7.29) el resumen de tickets por correo, el
+ * semanal los lunes y el mensual el día 1, desde las 08:00 (TicketsReporteService::enviarResumenesSiToca).
  */
 
 // Solo consola: nunca debe poder ejecutarse abriendo su URL.
@@ -35,6 +39,7 @@ use Atankalama\Limpieza\Services\HoraTardeService;
 use Atankalama\Limpieza\Services\HotelService;
 use Atankalama\Limpieza\Services\InventarioCheckService;
 use Atankalama\Limpieza\Services\InventarioImportService;
+use Atankalama\Limpieza\Services\TicketsReporteService;
 
 Config::load(dirname(__DIR__));
 
@@ -105,6 +110,19 @@ try {
     }
 } catch (\Throwable $e) {
     fwrite(STDERR, "Recordatorio de tickets pendientes falló (no crítico): {$e->getMessage()}\n");
+}
+
+// Resumen de tickets por correo (v7.29): el semanal los lunes y el mensual el día 1, desde las 08:00. Las marcas
+// de cloudbeds_config evitan repetir; la primera pasada solo las crea. No crítico.
+try {
+    $correos = (new TicketsReporteService())->enviarResumenesSiToca($hoy, $horaActual);
+    foreach ($correos as $tipo => $enviados) {
+        if ($enviados !== null) {
+            echo "Resumen de tickets {$tipo}: enviado a {$enviados} persona(s).\n";
+        }
+    }
+} catch (\Throwable $e) {
+    fwrite(STDERR, "Resumen de tickets por correo falló (no crítico): {$e->getMessage()}\n");
 }
 
 // Throttle: el cron tickea seguido; solo se sincroniza si pasó el intervalo configurado.

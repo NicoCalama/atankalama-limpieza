@@ -25,7 +25,7 @@ final class MigracionClasificacionTicketsV729Test extends TestCase
     ];
 
     /** Los permisos de la v7.29 que entrega la migración (cada bloque suma el suyo). */
-    private const PERMISOS_NUEVOS = ['reportes.ver_tickets', 'reportes.ver_tickets_personas'];
+    private const PERMISOS_NUEVOS = ['reportes.ver_tickets', 'reportes.ver_tickets_personas', 'reportes.recibir_tickets_correo'];
 
     private int $hotelA;
     private int $hotelB;
@@ -280,8 +280,8 @@ final class MigracionClasificacionTicketsV729Test extends TestCase
 
     /**
      * Los permisos nuevos van a los roles que hoy tienen la capacidad, nunca por el nombre del rol:
-     * reportes.ver_tickets a quien tiene permisos.asignar_a_rol (dec. 1) y reportes.ver_tickets_personas a quien
-     * tiene reportes.ver_supervisoras (dec. 2). Repetir no duplica.
+     * reportes.ver_tickets y reportes.recibir_tickets_correo a quien tiene permisos.asignar_a_rol (dec. 1 y 9), y
+     * reportes.ver_tickets_personas a quien tiene reportes.ver_supervisoras (dec. 2). Repetir no duplica.
      */
     public function testLosPermisosNuevosVanPorCapacidad(): void
     {
@@ -304,6 +304,7 @@ final class MigracionClasificacionTicketsV729Test extends TestCase
         $this->assertSame($roles('reportes.ver_supervisoras'), $roles('reportes.ver_tickets_personas'));
         $this->assertNotSame([], $roles('reportes.ver_tickets_personas'));
         $this->assertNotContains($gerencia, $roles('reportes.ver_tickets_personas'), 'asignar permisos no basta para ver personas');
+        $this->assertSame($roles('permisos.asignar_a_rol'), $roles('reportes.recibir_tickets_correo'));
     }
 
     public function testElUniqueDejaRepetirEntreHotelesYPadresPeroNoEntreHermanos(): void
