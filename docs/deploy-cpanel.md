@@ -5097,3 +5097,6 @@ otro día, se corrige la fecha y se rearma.
 3. La consulta 2 de `analisis-bono-noviembre-2026.sql` da las mismas horas en Aseo que el Excel mensual («Ambos hoteles»).
 
 **Al final se escribe** «Desplegada el …».
+
+**Desplegada el 02/12/2026** (ZIP subido por Nicolás, sin SQL; aviso ~16:50 Chile): `/api/health` 200 a las 16:51 con `db`,
+`env` y `esquema` ok. Smoke OK (confirmado por Nicolás).
