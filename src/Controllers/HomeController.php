@@ -12,6 +12,7 @@ use Atankalama\Limpieza\Services\HabitacionService;
 use Atankalama\Limpieza\Services\HabitacionesPrueba;
 use Atankalama\Limpieza\Services\HomeService;
 use Atankalama\Limpieza\Services\HoraTardeService;
+use Atankalama\Limpieza\Services\ToallasService;
 
 final class HomeController
 {
@@ -71,6 +72,13 @@ final class HomeController
         // Misma regla que el candado de orden: primero la que tiene en curso.
         $actual = AsignacionService::elegirHabitacionActual($cola);
         $habitacionActual = $actual === null ? null : $this->formatearHabitacion($actual);
+        // v7.30: toallas adicionales de la pieza (0 si no hay). Un área común no lleva.
+        if ($habitacionActual !== null) {
+            $toallas = (int) ($actual['es_espacio_comun'] ?? 0) === 1
+                ? null
+                : (new ToallasService())->adicionalesVigentesSeguro($habitacionActual['id']);
+            $habitacionActual['toallas_adicionales'] = $toallas === null ? null : ($toallas[$habitacionActual['id']] ?? 0);
+        }
         $nocheDisponible = (new AsignacionService())->nocheDisponible($hoy);
 
         $total = $completadas + $enProgreso + $pendientes;

@@ -25,6 +25,7 @@
  */
 
 require_once __DIR__ . '/componentes/badge-estado.php';
+require_once __DIR__ . '/componentes/toallas-adicionales.php';
 ?>
 
 <div x-data="auditoriaDetalleApp(<?= (int) $habitacionId ?>)"
@@ -102,6 +103,10 @@ require_once __DIR__ . '/componentes/badge-estado.php';
                 <div class="flex items-start justify-between mb-2">
                     <div>
                         <p class="text-4xl font-bold text-gray-900 dark:text-gray-100" x-text="habitacion.numero"></p>
+                        <!-- v7.30: toallas adicionales que entregó Recepción (para saber cuántas retirar). Un área no lleva. -->
+                        <template x-if="!esEspacio">
+                            <div class="mt-1"><?= toallasAdicionales('habitacion') ?></div>
+                        </template>
                         <p class="text-base text-gray-600 dark:text-gray-400 mt-1" x-text="habitacion.tipo_nombre"></p>
                         <p class="text-sm text-gray-500 dark:text-gray-500 mt-0.5" x-text="habitacion.hotel_nombre"></p>
                         <!-- v7.5: habitación de prueba. Ver docs/habitacion-prueba.md -->
@@ -298,6 +303,9 @@ require_once __DIR__ . '/componentes/badge-estado.php';
                         <button type="button" x-show="toallasRecuperadas !== null" @click="toallasRecuperadas = null; toallasMas = false" :disabled="enviando"
                                 class="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline min-h-[32px]">Sin dato</button>
                     </div>
+                    <!-- v7.30: cuántas adicionales entregó Recepción, al lado de lo que se anota. -->
+                    <p x-show="habitacion.toallas_adicionales > 0" class="text-sm text-rose-700 dark:text-rose-300 mb-2"
+                       x-text="'Recepción entregó ' + habitacion.toallas_adicionales + (habitacion.toallas_adicionales === 1 ? ' toalla adicional.' : ' toallas adicionales.')"></p>
                     <div class="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Toallas recuperadas">
                         <template x-for="n in [0, 1, 2, 3, 4, 5, 6]" :key="n">
                             <button type="button" role="radio" :aria-checked="!toallasMas && toallasRecuperadas === n ? 'true' : 'false'"

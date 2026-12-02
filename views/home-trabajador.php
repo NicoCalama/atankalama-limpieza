@@ -13,6 +13,7 @@
  */
 
 require_once __DIR__ . '/componentes/avatar.php';
+require_once __DIR__ . '/componentes/toallas-adicionales.php';
 
 $primerNombre = explode(' ', $usuario->nombre)[0];
 
@@ -207,6 +208,8 @@ if ($hora < 12) {
                                         <template x-if="data.habitacion_actual.cloudbeds_room_name">
                                             <span x-html="htmlBadgeCodigoRoomName(data.habitacion_actual.cloudbeds_room_name)"></span>
                                         </template>
+                                        <!-- v7.30: toallas adicionales que entregó Recepción -->
+                                        <?= toallasAdicionales('data.habitacion_actual') ?>
                                     </div>
                                     <div class="mt-2 flex items-center gap-2 flex-wrap">
                                         <span x-html="badgeEstado(data.habitacion_actual.estado)"></span>

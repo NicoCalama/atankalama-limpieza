@@ -63,8 +63,11 @@ final class HabitacionesController
         } catch (\Throwable $e) {
             Logger::warning('revision_entrega', 'no se pudieron leer las inspecciones pre-entrega vigentes', ['error' => $e->getMessage()]);
         }
+        // v7.30: toallas adicionales que tiene la pieza (siempre a la vista, 0 si no hay).
+        $toallas = (new ToallasService())->adicionalesVigentesSeguro();
         foreach ($filas as &$fila) {
             $fila['revision_vigente'] = $revisiones[(int) $fila['id']] ?? null;
+            $fila['toallas_adicionales'] = $toallas === null ? null : ($toallas[(int) $fila['id']] ?? 0);
         }
         unset($fila);
 
@@ -226,6 +229,10 @@ final class HabitacionesController
         if ($habitacion === null) {
             return Response::error('HABITACION_NO_ENCONTRADA', 'Habitación no encontrada.', 404);
         }
+
+        // v7.30: para que quien inspecciona sepa cuántas toallas adicionales hay que retirar.
+        $toallas = (new ToallasService())->adicionalesVigentesSeguro($id);
+        $habitacion['toallas_adicionales'] = $toallas === null ? null : ($toallas[$id] ?? 0);
 
         $estadosConEjecucion = ['completada_pendiente_auditoria', 'aprobada', 'aprobada_con_observacion', 'aprobada_automatica', 'rechazada'];
         $ejecucion = null;
@@ -608,6 +615,9 @@ final class HabitacionesController
         } catch (ToallasException $e) {
             return Response::error($e->codigo, $e->getMessage(), $e->httpStatus);
         }
+        // v7.30: el total que queda en la tarjeta, para pintarlo sin recargar.
+        $vigentes = (new ToallasService())->adicionalesVigentesSeguro($id);
+        $r['toallas_adicionales'] = $vigentes === null ? null : ($vigentes[$id] ?? 0);
         return Response::ok($r, $r['repetida'] ? 200 : 201);
     }
 

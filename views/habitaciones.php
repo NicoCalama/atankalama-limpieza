@@ -10,6 +10,8 @@
  * Variable requerida: $usuario (Atankalama\Limpieza\Models\Usuario)
  */
 
+require_once __DIR__ . '/componentes/toallas-adicionales.php';
+
 $puedeVerTodas = $usuario->tienePermiso('habitaciones.ver_todas');
 $puedeSincronizar = $usuario->tienePermiso('cloudbeds.forzar_sincronizacion');
 // Menú contextual (marcar limpia/sucia/sin aseo a mano): mismo permiso que ya
@@ -305,11 +307,13 @@ $puedeGestionarSabanas = $usuario->tienePermiso('habitaciones.gestionar_sabanas'
                                     </p>
                                 </template>
                             </div>
-                            <template x-if="hab.cloudbeds_room_name">
-                                <div class="flex justify-end">
-                                    <span x-html="badgeCodigoRoomName(hab.cloudbeds_room_name)"></span>
-                                </div>
-                            </template>
+                            <!-- v7.30: toallas adicionales (siempre, 0 si no hay) a la izquierda del código de camas. -->
+                            <div class="flex items-center justify-between gap-2">
+                                <?= toallasAdicionales('hab') ?>
+                                <template x-if="hab.cloudbeds_room_name">
+                                    <span class="ml-auto" x-html="badgeCodigoRoomName(hab.cloudbeds_room_name)"></span>
+                                </template>
+                            </div>
                         </div>
 
                         <!-- Franja de estado: ancho completo, color exacto de Ajustes → Colores.
@@ -1430,6 +1434,10 @@ function habitacionesApp(puedeVerTodas, usuarioId, puedeGestionarEstado, puedeAg
                 if (r && r.ok) {
                     delete this.toallasPendientes[hab.id];
                     var n = r.data.registro.cantidad;
+                    // v7.30: la toalla de la tarjeta queda al día sin recargar.
+                    if (r.data.toallas_adicionales !== null && r.data.toallas_adicionales !== undefined) {
+                        hab.toallas_adicionales = r.data.toallas_adicionales;
+                    }
                     this.cerrarMenuEstado();
                     // v7.28.1: «repetida» = el envío sin respuesta de antes sí había llegado. Se dice, por si en
                     // realidad eran otras toallas: el próximo «Registrar» va con clave nueva.
@@ -1639,6 +1647,7 @@ function habitacionesApp(puedeVerTodas, usuarioId, puedeGestionarEstado, puedeAg
                                 // v7.28: «Pieza desocupada» (número rojo)
                                 desocupada: !!a.desocupada,
                                 desocupada_hora: a.desocupada_hora,
+                                toallas_adicionales: a.toallas_adicionales, // v7.30
                                 cb_frontdesk_status: a.cb_frontdesk_status,
                                 toca_sabanas: a.toca_sabanas,
                                 // v7.28: lo que usa la ventana «Sábanas» (un rol podría gestionarlas sin ver todas las piezas).

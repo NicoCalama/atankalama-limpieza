@@ -7,6 +7,7 @@ namespace Atankalama\Limpieza\Services;
 use Atankalama\Limpieza\Core\Database;
 use Atankalama\Limpieza\Core\Logger;
 use Atankalama\Limpieza\Helpers\Fechas;
+use Atankalama\Limpieza\Models\Habitacion;
 
 /**
  * v7.28 (pedido del 16/11/2026): conteo de toallas para cruzar lo que entrega Recepción con lo que recupera Aseo.
@@ -108,6 +109,105 @@ final class ToallasService
             'fecha_local' => Fechas::fechaLocalDeUtc($creado),
             'hora_local' => Fechas::horaMinutoLocalDeUtc($creado),
         ];
+    }
+
+    // ───────────────────────────── Tarjeta de la pieza (v7.30) ───────────────────────────────
+
+    /** Cuánto hacia atrás se buscan toallas adicionales para la tarjeta. */
+    private const DIAS_VIGENCIA_TARJETA = 90;
+
+    /**
+     * v7.30 (pedido del 02/12/2026): toallas adicionales que tiene hoy cada pieza, para la tarjeta. Solo trae las
+     * piezas con alguna; el resto es 0.
+     *
+     * Las toallas se retiran cuando el huésped se va o cambia, así que la cuenta dura toda la estadía (el aseo diario
+     * no la toca) y parte de nuevo:
+     *   - con la limpieza de salida ya aprobada: la última terminada con la pieza sin huésped según Cloudbeds
+     *     (cb_ocupada = 0 en la anotación de cambiarEstado). Lo entregado después de terminarla es del huésped que sigue;
+     *   - si el huésped nuevo entró antes de esa limpieza, por su fecha de llegada: lo entregado en días anteriores era
+     *     del que se fue. El mismo día de la llegada se espera a que la pieza esté aprobada, porque Aseo todavía
+     *     necesita el número para retirarlas.
+     * Solo lee: el reporte sigue contando todo.
+     *
+     * @return array<int, int> habitacion_id → cantidad
+     */
+    public function adicionalesVigentes(?int $habitacionId = null): array
+    {
+        $params = [gmdate('Y-m-d\TH:i:s.000\Z', time() - self::DIAS_VIGENCIA_TARJETA * 86400)];
+        if ($habitacionId !== null) {
+            $params[] = $habitacionId;
+        }
+        $filas = Database::fetchAll(
+            'SELECT t.habitacion_id, t.cantidad, t.created_at, h.estado, h.cb_ocupada, h.cb_arrival_date
+               FROM #__toallas_adicionales t
+               JOIN #__habitaciones h ON h.id = t.habitacion_id
+              WHERE h.es_espacio_comun = 0 AND t.created_at >= ?' . ($habitacionId !== null ? ' AND t.habitacion_id = ?' : ''),
+            $params
+        );
+
+        $hoy = date('Y-m-d');
+        $porPieza = [];
+        foreach ($filas as $f) {
+            $llegada = (string) ($f['cb_arrival_date'] ?? '');
+            $huespedNuevo = (int) ($f['cb_ocupada'] ?? 0) === 1 && $llegada !== ''
+                && ($llegada < $hoy || in_array($f['estado'], Habitacion::ESTADOS_APROBADOS, true));
+            if ($huespedNuevo && Fechas::fechaLocalDeUtc((string) $f['created_at']) < $llegada) {
+                continue;
+            }
+            $porPieza[(int) $f['habitacion_id']][] = $f;
+        }
+
+        $vigentes = [];
+        foreach ($porPieza as $id => $entregas) {
+            $salida = $this->ultimaLimpiezaDeSalidaAprobada($id);
+            $total = 0;
+            foreach ($entregas as $e) {
+                if ($salida === null || (string) $e['created_at'] > $salida) {
+                    $total += (int) $e['cantidad'];
+                }
+            }
+            if ($total > 0) {
+                $vigentes[$id] = $total;
+            }
+        }
+        return $vigentes;
+    }
+
+    /**
+     * adicionalesVigentes() para las pantallas: una falla acá no tumba la lista de piezas. null = no se pudo leer (la
+     * tarjeta no muestra la toalla, en vez de un 0 falso).
+     *
+     * @return array<int, int>|null
+     */
+    public function adicionalesVigentesSeguro(?int $habitacionId = null): ?array
+    {
+        try {
+            return $this->adicionalesVigentes($habitacionId);
+        } catch (\Throwable $e) {
+            Logger::warning('toallas', 'no se pudieron leer las toallas adicionales vigentes', ['error' => $e->getMessage()]);
+            return null;
+        }
+    }
+
+    /** Cuándo se terminó la última limpieza de salida (pieza sin huésped) que después quedó aprobada (ISO UTC). */
+    private function ultimaLimpiezaDeSalidaAprobada(int $habitacionId): ?string
+    {
+        $cambio = "entidad = 'habitacion' AND entidad_id = ? AND accion = 'habitacion.cambiar_estado'";
+        $at = Database::fetchColumn(
+            "SELECT created_at FROM #__audit_log
+              WHERE {$cambio}
+                AND detalles_json LIKE ? AND detalles_json LIKE ?
+                AND id < (SELECT MAX(id) FROM #__audit_log WHERE {$cambio} AND detalles_json LIKE ?)
+              ORDER BY id DESC LIMIT 1",
+            [
+                $habitacionId,
+                '%"hasta":"' . Habitacion::ESTADO_COMPLETADA_PENDIENTE_AUDITORIA . '"%',
+                '%"cb_ocupada":0%',
+                $habitacionId,
+                '%"hasta":"aprobada%',
+            ]
+        );
+        return $at === false || $at === null ? null : (string) $at;
     }
 
     // ───────────────────────────── Reporte (Reportes → Operaciones → Toallas) ─────────────────────────────

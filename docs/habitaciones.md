@@ -225,6 +225,31 @@ toallas se dejaron en la pieza: ver [revision-entrega.md](revision-entrega.md).
 
 ---
 
+### 8.5 Toallas adicionales a la vista (v7.30, pedido del 02/12/2026)
+
+La tarjeta muestra una toalla con la cantidad de toallas adicionales que tiene la pieza, a la izquierda del círculo
+rosado. **Siempre está**: 0 si no hay. La ve todo el que ve la tarjeta, incluido Aseo; también sale en «Habitación
+actual» (Inicio del trabajador) y en la inspección, donde se repite junto a «Toallas recuperadas». Las áreas comunes no
+la llevan. Componente `views/componentes/toallas-adicionales.php` (dibujo SVG en línea).
+
+**Cuánto muestra** (`ToallasService::adicionalesVigentes`, solo lee, sin columna nueva). Las toallas se retiran cuando el
+cliente se va o cambia, así que la cuenta suma lo que Recepción entregó en la estadía:
+
+- El aseo diario y la medianoche **no** la tocan, y un rechazo tampoco.
+- Vuelve a 0 al **aprobarse la limpieza de salida**: la que se terminó con la pieza sin huésped según Cloudbeds
+  (`cb_ocupada = 0` en la fila `habitacion.cambiar_estado` del `audit_log`). Vale cualquier aprobación, también el cierre
+  automático. Lo entregado después de terminarla ya es del huésped nuevo.
+- Si el **huésped nuevo entró antes** de esa limpieza, lo entregado en días anteriores a su llegada
+  (`cb_arrival_date`) deja de contar al aprobarse la pieza o, a más tardar, al día siguiente.
+- Mira 90 días hacia atrás.
+
+Decisiones de Nicolás (02/12/2026): las retiradas las anota la supervisora en «Toallas recuperadas», que **sigue
+opcional**; si se retiran menos, la tarjeta igual vuelve a 0 y la diferencia queda en Reportes → Operaciones → Toallas.
+
+**Límites:** depende de Cloudbeds. Sin check-out, el número se mantiene. Si el check-out se lee después de terminada la
+limpieza de salida, el número sigue hasta que llegue el huésped siguiente. Si el mismo huésped sigue con una reserva
+nueva, puede tomarse como cambio de cliente.
+
 ## 9. Referencias cruzadas
 
 - [checklist.md](checklist.md) — ejecución del checklist dentro de `en_progreso`

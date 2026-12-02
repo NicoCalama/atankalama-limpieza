@@ -13,6 +13,7 @@ use Atankalama\Limpieza\Services\HabitacionesPrueba;
 use Atankalama\Limpieza\Services\ListasOpcionesException;
 use Atankalama\Limpieza\Services\ListasOpcionesService;
 use Atankalama\Limpieza\Services\ReportesService;
+use Atankalama\Limpieza\Services\ToallasService;
 
 final class AsignacionesController
 {
@@ -209,6 +210,14 @@ final class AsignacionesController
             $actual = $this->svc->habitacionActualDeCola($usuarioId, $fechaStr, $verDesocupada);
             $cola = $actual === null ? [] : [$actual];
         }
+        // v7.30: toallas adicionales de cada pieza, como en la lista de Habitaciones. Un área común no lleva.
+        $toallas = (new ToallasService())->adicionalesVigentesSeguro();
+        foreach ($cola as &$item) {
+            $item['toallas_adicionales'] = $toallas === null || (int) ($item['es_espacio_comun'] ?? 0) === 1
+                ? null
+                : ($toallas[(int) $item['habitacion_id']] ?? 0);
+        }
+        unset($item);
         return Response::ok(['cola' => $cola, 'total' => count($cola)]);
     }
 
