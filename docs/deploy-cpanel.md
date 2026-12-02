@@ -5147,4 +5147,4 @@ Habitaciones. Para Recepción y Supervisora la chapa sigue igual (se toca y se c
 **Al final se escribe** «Desplegada el …».
 
 **Desplegada el 02/12/2026** (ZIP subido por Nicolás, sin SQL): `/api/health` revisado a las 17:54 Chile, 200 con `db`, `env` y
-`esquema` ok. Badge y vista con cuenta de Aseo: por confirmar.
+`esquema` ok. Smoke OK (confirmado por Nicolás). Código = `bde4ce6`.
