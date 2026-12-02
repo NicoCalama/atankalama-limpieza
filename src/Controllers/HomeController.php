@@ -477,6 +477,8 @@ final class HomeController
             'desocupada' => (bool) ($item['desocupada'] ?? false),
             'desocupada_hora' => $item['desocupada_hora'] ?? null,
             'estado' => $estadoDisplay,
+            // v7.30.1: la chapa del día («dia», «noche», «dia_noche»), solo para verla. null en un área común.
+            'chapa' => $item['chapa'] ?? null,
             'hotel_codigo' => $item['hotel_codigo'],
             'franja' => $item['franja'] ?? null,  // ventana de la limpieza (día/noche), si aplica
             'toca_sabanas' => (bool) ($item['toca_sabanas'] ?? false),  // hoy toca cambio de sábanas: sigue (cada N noches), se va hoy o turnover (v7.7)

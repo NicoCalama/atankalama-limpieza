@@ -5129,3 +5129,22 @@ otro día, se corrige la fecha y se rearma.
 
 **Desplegada el 02/12/2026** (ZIP subido por Nicolás, sin SQL): `/api/health` 200 a las 17:42 Chile con `db`, `env` y
 `esquema` ok. Smoke OK (confirmado por Nicolás). Código = `80d7f02`.
+
+### 11.66 Release "Aseo ve la chapa Día / Noche / Día-Noche" → v7.30.1
+
+Pedido del 02/12/2026: quien limpia ve la chapa de la pieza en sus tarjetas de Habitaciones y en «Habitación actual» del
+Inicio. Solo visual: es un texto, no se toca ni se edita ([nocheros.md](nocheros.md) §2).
+
+**Sin SQL**, sin `.env`, sin `vendor/`, sin estáticos de `public/` y sin cambios en los cron.
+
+**ZIP:** `build/limpieza-v7301-delta.zip` (se extrae en `public_html/`), 4 archivos: `CHANGELOG.md`,
+`src/Controllers/HomeController.php`, `views/habitaciones.php` y `views/home-trabajador.php`.
+**Vuelta atrás:** `build/limpieza-v7301-vuelta-atras.zip`, los mismos archivos en la v7.30 (`80d7f02`).
+
+**Smoke:** badge **v7.30.1** (en incógnito), `/api/health` 200 y, con una cuenta de Aseo, la chapa en el Inicio y en
+Habitaciones. Para Recepción y Supervisora la chapa sigue igual (se toca y se cambia).
+
+**Al final se escribe** «Desplegada el …».
+
+**Desplegada el 02/12/2026** (ZIP subido por Nicolás, sin SQL): `/api/health` revisado a las 17:54 Chile, 200 con `db`, `env` y
+`esquema` ok. Badge y vista con cuenta de Aseo: por confirmar.

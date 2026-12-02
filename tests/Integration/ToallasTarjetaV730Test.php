@@ -158,6 +158,11 @@ final class ToallasTarjetaV730Test extends TestCase
 
         $this->assertSame(2, $pedir('GET', "/api/usuarios/{$ids['aseo']}/cola", 'aseo', [], ['vista' => 'completa'])['cola'][0]['toallas_adicionales']);
         $this->assertSame(2, $pedir('GET', '/api/home/trabajador', 'aseo')['habitacion_actual']['toallas_adicionales']);
+
+        // v7.30.1: la chapa también viaja al Inicio de quien limpia.
+        $this->assertSame('dia', $pedir('GET', '/api/home/trabajador', 'aseo')['habitacion_actual']['chapa']);
+        Database::execute("UPDATE #__habitaciones SET es_nochero = 1, nochero_modo = 'dia_noche', nochero_hasta = ? WHERE id = ?", [$this->hoy, $id]);
+        $this->assertSame('dia_noche', $pedir('GET', '/api/home/trabajador', 'aseo')['habitacion_actual']['chapa']);
         $this->assertSame(2, $pedir('GET', "/api/habitaciones/{$id}/auditoria", 'supervisora')['habitacion']['toallas_adicionales']);
     }
 }

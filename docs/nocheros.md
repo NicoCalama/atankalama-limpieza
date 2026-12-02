@@ -24,6 +24,8 @@ vencer vuelve a **Día**. Las marcas de antes de la v7.23 quedaron como Día/Noc
   todas» vuelve a Día todas las que se ven con los filtros. Se cambia con `habitaciones.marcar_nochero`
   (Supervisora, Recepción y Admin); hasta la v7.22 el botón salía a todo el que tenía `habitaciones.ver_todas`.
   Quien no puede cambiarla la ve igual, sin poder tocarla.
+- **Aseo también la ve (v7.30.1, pedido del 02/12/2026):** en sus tarjetas de Habitaciones y en «Habitación actual» del
+  Inicio. Es solo un texto de color: no se toca ni se edita.
 - **La chapa se ve siempre, también la de Día** (pedido de Nicolás, 10/11/2026): Día en celeste, Noche en índigo,
   Día/Noche en ámbar. Las áreas comunes no llevan chapa.
 - **Asignaciones:** «D», «N» o «D/N» junto al número, en el pool y en las colas. Para un día futuro, una marca que

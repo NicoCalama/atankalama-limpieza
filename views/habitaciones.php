@@ -363,6 +363,11 @@ $puedeGestionarSabanas = $usuario->tienePermiso('habitaciones.gestionar_sabanas'
                                         :aria-label="'Chapa de la habitación ' + hab.numero + ': ' + textoChapa(chapaDe(hab))"
                                         x-text="textoChapa(chapaDe(hab))"></button>
                             </template>
+                            <!-- v7.30.1: quien limpia ve la misma chapa en su tarjeta, sin poder tocarla (un área común no lleva). -->
+                            <template x-if="!puedeVerTodas && hab.chapa">
+                                <span class="ml-auto shrink-0 min-h-[28px] px-2.5 rounded-full text-[11px] font-bold border inline-flex items-center"
+                                      data-chapa :class="claseChapa(hab.chapa)" x-text="textoChapa(hab.chapa)"></span>
+                            </template>
                         </div>
 
                         <!-- Inspección pre-entrega (v7): botón del mismo tamaño que la franja de estado. Abre la
@@ -1648,6 +1653,7 @@ function habitacionesApp(puedeVerTodas, usuarioId, puedeGestionarEstado, puedeAg
                                 desocupada: !!a.desocupada,
                                 desocupada_hora: a.desocupada_hora,
                                 toallas_adicionales: a.toallas_adicionales, // v7.30
+                                chapa: a.chapa, // v7.30.1: Día / Noche / Día-Noche, solo para verla
                                 cb_frontdesk_status: a.cb_frontdesk_status,
                                 toca_sabanas: a.toca_sabanas,
                                 // v7.28: lo que usa la ventana «Sábanas» (un rol podría gestionarlas sin ver todas las piezas).

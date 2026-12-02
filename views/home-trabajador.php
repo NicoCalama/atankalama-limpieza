@@ -213,6 +213,12 @@ if ($hora < 12) {
                                     </div>
                                     <div class="mt-2 flex items-center gap-2 flex-wrap">
                                         <span x-html="badgeEstado(data.habitacion_actual.estado)"></span>
+                                        <!-- v7.30.1: chapa Día / Noche / Día-Noche, solo para verla. Mismos colores que Habitaciones. -->
+                                        <template x-if="data.habitacion_actual.chapa">
+                                            <span class="min-h-[28px] px-2.5 rounded-full text-[11px] font-bold border inline-flex items-center" data-chapa
+                                                  :class="{ dia: 'bg-sky-100 border-sky-300 text-sky-800 dark:bg-sky-900/40 dark:border-sky-700 dark:text-sky-200', noche: 'bg-indigo-600 border-indigo-700 text-white', dia_noche: 'bg-amber-400 border-amber-500 text-amber-950' }[data.habitacion_actual.chapa]"
+                                                  x-text="{ dia: 'Día', noche: 'Noche', dia_noche: 'Día/Noche' }[data.habitacion_actual.chapa]"></span>
+                                        </template>
                                         <template x-if="data.habitacion_actual.franja">
                                             <span class="text-xs px-2 py-0.5 rounded-full bg-teal-100 dark:bg-teal-900/40 text-teal-800 dark:text-teal-200 capitalize"
                                                   x-text="data.habitacion_actual.franja"></span>
