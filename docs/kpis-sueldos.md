@@ -736,6 +736,40 @@ vez de «Act. por día». Si faltan las horas, la columna «Horas en Aseo» dice
 6. Para conversar: las personas de jornada completa («especialista aseo») hacen 4–7 hab/día contra una base
    de 18, así que su resultado queda cerca de 0. Si hacen otras tareas (áreas comunes, apoyo), contar solo
    habitaciones las castiga. La app ya tiene créditos de áreas comunes que podrían sumar como actividades.
+   Medido con noviembre de 2026: ver «Análisis del bono de noviembre de 2026» (abajo).
+
+### Análisis del bono de noviembre de 2026 (02/12/2026)
+
+Primer mes por hora, revisado con Nicolás con las consultas de `build/consultas/analisis-bono-noviembre-2026.sql`
+(SOLO LECTURA, fuera del repo). Corte usado: **2,40 hab/hora** (derivado de 18 ÷ 7,5; nunca se guardó uno propio).
+
+**Hallazgos:**
+1. **La parcial se contaba a 8 h por día** → corregido en la v7.29.1 (tope de 4 h). Los horarios de la app lo
+   respaldan: las parciales de la mañana trabajan en la app entre 2,4 y 4,3 h al día. Hay una excepción,
+   por sus horas extras.
+2. **Las piezas pesan lo mismo** para las dos jornadas: 8,3 créditos de promedio y 30–39 % con cambio de sábanas.
+   Las parciales de la tarde hacen entre 40 % y 100 % de piezas Noche premarcadas (v7.24), que suman como una pieza
+   completa.
+3. **Las completas ocupan el día:** piezas en la mañana, áreas comunes de 10–11 h a 13:30–14:30 y después lo anotado
+   en Cambio Tarea. No hay horas perdidas; lo que las baja es que **las áreas comunes no suman al bono** pero sí
+   ocupan horas en Aseo. Un área vale ~2 créditos contra 8,3 de una pieza, así que sumarlas por créditos casi no
+   cambia nada.
+4. **Las áreas comunes se usan para tareas de blancos** (Costura, Plancha, Desmanche, Área Blanco, Bodega de
+   sábanas, Cambio de faldón): 98 de 805 en noviembre. Son de otras áreas y deberían ir por **Cambio Tarea**, donde
+   sus horas se descuentan. Nicolás lo conversa con la supervisora.
+5. **Simulación** (cálculo a mano, no programado): cada área común de limpieza = 1 pieza, sin las de blancos. El
+   equipo pasa de 2,85 a 3,27 hab/hora. Con el corte en 2,40 nadie baja y suben quienes hacen áreas.
+   Con un corte de 2,78 (85 % del equipo) baja parte del equipo; en un caso, porque le cuentan las horas de sus
+   tareas de blancos sin que esas tareas sumen. El detalle por persona queda fuera del repo, que es público.
+
+**Para decidir con RRHH y la supervisora (nada construido):**
+- Cuánto vale un área común en el bono: un valor fijo (p. ej. 1 pieza) o medir el bono en **créditos por hora**,
+  recalibrando los créditos de las áreas según su tiempo (áreas beta por m², v7.27).
+- Si una pieza Noche premarcada debe valer lo mismo que una limpieza completa.
+- La fórmula del corte: fijo (hoy), **relativo al equipo** (exigencia × hab. hechas del equipo ÷ horas en Aseo del
+  equipo, se ajusta sola a la ocupación; con 0,85 da 2,42 en noviembre) o fijo revisado cada trimestre. Subirlo
+  recién cuando las áreas cuenten y las tareas de blancos vayan por Cambio Tarea.
+- **Noviembre se cierra con el corte en 2,40.**
 
 ## Banco de KPIs de la industria (referencia, NO comprometidos)
 
