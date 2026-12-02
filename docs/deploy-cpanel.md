@@ -5126,3 +5126,6 @@ otro día, se corrige la fecha y se rearma.
 5. La lista de Habitaciones no tarda más que antes (suma una consulta por pieza con toallas en 90 días).
 
 **Al final se escribe** «Desplegada el …».
+
+**Desplegada el 02/12/2026** (ZIP subido por Nicolás, sin SQL): `/api/health` 200 a las 17:42 Chile con `db`, `env` y
+`esquema` ok. Smoke OK (confirmado por Nicolás). Código = `80d7f02`.
