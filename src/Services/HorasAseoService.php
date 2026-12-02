@@ -14,7 +14,8 @@ use Atankalama\Limpieza\Helpers\HorasTurno;
  *   horas en Aseo = horas de turno de los días trabajados + extras del mes − horas en otras áreas
  *
  *  - Los días trabajados los decide ReportesService::fichaTrabajadores (también por hotel); aquí solo llegan.
- *  - Las horas de un día son las de su turno (HorasTurno: jornada completa sin los 30 min de colación). Un
+ *  - Las horas de un día son las de su turno (HorasTurno: jornada completa sin los 30 min de colación;
+ *    parcial con tope de 4 h, porque su turno de 8 h es solo la ventana en que trabaja). Un
  *    día trabajado sin turno cargado vale siempre la jornada estándar de la persona (MINUTOS_ESTANDAR;
  *    decisión de Nicolás, 08/11/2026): si limpió, vino, y el personal se divide entre completa y parcial.
  *  - Las extras son un total por persona y mes: solo suman los meses que el período cubre completos. Son
@@ -33,8 +34,11 @@ final class HorasAseoService
     public const ESTADO_SIN_JORNADA = 'sin_jornada';
     public const ESTADO_SIN_HORAS = 'sin_horas';
 
-    /** Minutos de un día sin turno cargado: 7,5 h en jornada completa y 4 h en parcial (Nicolás, 09/11/2026). */
-    public const MINUTOS_ESTANDAR = ['completa' => 450, 'parcial' => 240];
+    /**
+     * Minutos de un día sin turno cargado: 7,5 h en jornada completa y 4 h en parcial (Nicolás, 09/11/2026).
+     * Las 4 h de la parcial son también el tope de un día CON turno (HorasTurno::MAX_PARCIAL_MIN, 02/12/2026).
+     */
+    public const MINUTOS_ESTANDAR = ['completa' => 450, 'parcial' => HorasTurno::MAX_PARCIAL_MIN];
 
     /**
      * @param array<int, list<string>> $fechasPorUsuario uid → días trabajados ('YYYY-MM-DD')

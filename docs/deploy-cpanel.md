@@ -5065,3 +5065,35 @@ precheck 0–10 como se esperaba; SQL en una ejecución, sin errores; comprobaci
 `esquema` ok. Smoke 2, 3, 4, 6, 7, 8, 9 y 10 bien como Admin (los dos tickets de prueba del smoke, en la PRUEBA de cada
 hotel, se cerraron desde la app); las marcas del correo se crearon a las 07:00 sin enviar. Los pasos 5 y 7 (Aseo y
 Supervisora) quedan para la verificación en terreno. Sin tickets con el formulario viejo en la primera hora.
+
+### 11.64 Release "jornada parcial de 4 h en el bono por hora" → v7.29.1
+
+Origen: análisis del bono de noviembre de 2026, el primer mes por hora (02/12/2026, consulta
+`build/consultas/analisis-bono-noviembre-2026.sql`). Las 12 «Ayudante Aseo» (jornada parcial) tienen en el calendario turnos de
+8 h (08–16 o 14–22) y la app les contaba 8 h por día. Con el mismo corte por hora para las dos jornadas, su meta pasaba de
+9 hab/día a 19,2 y la eficacia les quedaba en la mitad. Nicolás: «los parciales trabajan 4 horas al día».
+
+**Qué cambia:**
+- `src/Helpers/HorasTurno.php`: en jornada parcial, las horas de trabajo de un día son las del turno con un **tope de 4 h**
+  (`MAX_PARCIAL_MIN`). Lo usan el bono, la Productividad por hora y la API de Cambio Tarea (`minutos_netos`, que la pantalla no
+  muestra).
+- `src/Services/HorasAseoService.php`: la jornada estándar de la parcial (día sin turno) sale de la misma constante; anotar el
+  turno completo (8 h) en otras áreas descuenta esas 4 h.
+- Completas, sin cambios. Noviembre se recalcula solo al abrir Reportes.
+
+**Sin SQL**, sin `.env`, sin `vendor/`, sin estáticos de `public/` y sin cambios en los cron.
+
+**ZIP:** `build/limpieza-v7291-delta.zip` (se extrae en `public_html/`), 3 archivos: `CHANGELOG.md`,
+`src/Helpers/HorasTurno.php` y `src/Services/HorasAseoService.php`. La fila del `CHANGELOG.md` va fechada el 02/12/2026; si se sube
+otro día, se corrige la fecha y se rearma.
+**Vuelta atrás:** `build/limpieza-v7291-vuelta-atras.zip`, con los mismos archivos en la v7.29 (`12b9e01`).
+
+**Cuándo subir:** fuera de 15:45–16:05 y de 23:45–00:00. Antes del 07/12, para que RRHH cierre noviembre con el número bueno.
+
+**Smoke:**
+1. Badge **v7.29.1** (en incógnito) y `/api/health` 200 con `checks.esquema.ok: true`.
+2. Reportes → RRHH → Mensual de noviembre: las parciales con 25 días muestran unas **100 h en Aseo** (no 200). Las completas no cambian.
+   Los valores esperados por persona quedan fuera del repo, que es público.
+3. La consulta 2 de `analisis-bono-noviembre-2026.sql` da las mismas horas en Aseo que el Excel mensual («Ambos hoteles»).
+
+**Al final se escribe** «Desplegada el …».

@@ -33,12 +33,32 @@ final class HorasAseoServiceTest extends TestCase
         $this->svc = new HorasAseoService();
     }
 
-    public function testLaJornadaCompletaDescuentaLaColacionYLaParcialNo(): void
+    public function testLaJornadaCompletaDescuentaLaColacionYLaParcialValeCuatroHoras(): void
     {
         $this->turno('2026-11-03', $this->manana);
 
         $this->assertSame(7.5, $this->horas(['2026-11-03'], 'completa')['aseo']);
-        $this->assertSame(8.0, $this->horas(['2026-11-03'], 'parcial')['aseo']);
+        $this->assertSame(4.0, $this->horas(['2026-11-03'], 'parcial')['aseo'], 'v7.29.1: el turno 08–16 es su ventana, trabaja 4 h');
+    }
+
+    public function testParcialConTurnoDeOchoHorasAnotadoEnteroEnOtraAreaEsElDiaCompleto(): void
+    {
+        $this->turno('2026-11-03', $this->manana);
+        $this->turno('2026-11-04', $this->manana);
+        $this->otraArea('2026-11-04', 480); // la supervisora anotó el turno completo: todo el día en otra área
+
+        $h = $this->horas(['2026-11-03', '2026-11-04'], 'parcial', '2026-11-01', '2026-11-07');
+        $this->assertSame(4.0, $h['otras_areas'], 'descuenta sus 4 h de trabajo, no 8');
+        $this->assertSame(4.0, $h['aseo']);
+    }
+
+    public function testParcialConOtrasAreasDistintasDelTurnoSeDescuentanTalCual(): void
+    {
+        $this->turno('2026-11-03', $this->manana);
+        $this->turno('2026-11-04', $this->manana);
+        $this->otraArea('2026-11-04', 120);
+
+        $this->assertSame(6.0, $this->horas(['2026-11-03', '2026-11-04'], 'parcial', '2026-11-01', '2026-11-07')['aseo']);
     }
 
     public function testUnDiaConTurnoSinTrabajarNoSuma(): void
