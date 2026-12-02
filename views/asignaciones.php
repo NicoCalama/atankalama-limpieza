@@ -370,7 +370,18 @@ require_once __DIR__ . '/componentes/candado-en-progreso.php';
                                                         </template>
                                                     </p>
                                                 </div>
+                                                <!-- v7.30: reasignación masiva de esta persona -->
+                                                <button type="button" x-show="moviblesMasiva(tr).length > 0" @click="alternarMasiva(tr)" :aria-pressed="enMasiva(tr) ? 'true' : 'false'"
+                                                        :class="enMasiva(tr) ? 'bg-blue-600 border-blue-600 text-white' : 'border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-900/30'"
+                                                        class="flex-shrink-0 min-h-[44px] px-2.5 rounded-lg border text-xs font-semibold leading-tight text-center transition">
+                                                    Reasignación<br class="sm:hidden"> masiva
+                                                </button>
                                             </div>
+                                            <label x-show="enMasiva(tr) && paraTodasMasiva(tr).length > 0"
+                                                   class="flex items-center gap-3 min-h-[44px] px-2.5 mb-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/30 text-sm font-medium text-blue-900 dark:text-blue-100 cursor-pointer">
+                                                <input type="checkbox" class="w-5 h-5 flex-shrink-0 accent-blue-600" :checked="todasMasiva(tr)" @change="marcarTodasMasiva(tr)">
+                                                <span x-text="(todasMasiva(tr) ? 'Deseleccionar todas (' : 'Seleccionar todas (') + paraTodasMasiva(tr).length + ')'"></span>
+                                            </label>
 
                                             <template x-if="colaVentana(tr).length === 0">
                                                 <p class="text-xs text-gray-500 dark:text-gray-400 italic border border-dashed border-gray-300 dark:border-gray-600 rounded-lg py-3 text-center">
@@ -383,12 +394,17 @@ require_once __DIR__ . '/componentes/candado-en-progreso.php';
                                                     <li data-room-slot class="flex items-center gap-1.5">
                                                         <div class="flex-1 flex items-center gap-2 min-w-0 px-2.5 py-2 bg-gray-50 dark:bg-gray-700/50 rounded-lg select-none"
                                                              :class="esReasignable(hab.estado) || esBloqueadaEnProgreso(hab.estado) ? '' : 'opacity-60'"
-                                                             x-bind:data-drag-room="esReasignable(hab.estado) ? '' : null"
+                                                             x-bind:data-drag-room="esReasignable(hab.estado) && !enMasiva(tr) ? '' : null"
                                                              :data-room-id="hab.habitacion_id"
                                                              :data-room-estado="hab.estado"
                                                              data-room-origin="worker"
                                                              :data-worker-id="tr.usuario.id"
+                                                             @click="marcarMasiva(tr, hab)"
                                                              @pointerdown="iniciarDrag($event)">
+                                                            <template x-if="enMasiva(tr) && hab.id && esReasignable(hab.estado)">
+                                                                <input type="checkbox" class="w-5 h-5 flex-shrink-0 accent-blue-600" :checked="masiva.sel.includes(hab.id)"
+                                                                       @click.stop @change="marcarMasiva(tr, hab)" :aria-label="'Seleccionar habitación ' + hab.numero">
+                                                            </template>
                                                             <span class="font-semibold text-sm text-gray-900 dark:text-gray-100 truncate" x-text="hab.numero"></span>
                                                             <template x-if="chapaCorta(hab.chapa)">
                                                                 <span class="px-1 py-0.5 rounded text-[10px] font-bold leading-none flex-shrink-0" :class="chapaCorta(hab.chapa).c" :title="chapaCorta(hab.chapa).title" x-text="chapaCorta(hab.chapa).t"></span>
@@ -410,7 +426,7 @@ require_once __DIR__ . '/componentes/candado-en-progreso.php';
                                                                       x-text="hab.franja"></span>
                                                             </template>
                                                         </div>
-                                                        <template x-if="esReasignable(hab.estado)">
+                                                        <template x-if="esReasignable(hab.estado) && !enMasiva(tr)">
                                                             <button @click="_dropEnPool([hab.habitacion_id], 'worker')"
                                                                     title="Quitar (dejar sin asignar)" aria-label="Quitar asignación"
                                                                     class="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg
@@ -755,8 +771,9 @@ require_once __DIR__ . '/componentes/candado-en-progreso.php';
                                 <div class="space-y-2">
                                     <template x-for="tr in trabajadoresEquipoFiltrados()" :key="tr.usuario.id">
                                         <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-4" x-data="{ abierta: false }">
+                                            <div class="flex items-start gap-2 mb-3">
                                             <button type="button" @click="abierta = !abierta" :aria-expanded="abierta"
-                                                    class="w-full flex items-start gap-3 mb-3 text-left cursor-pointer sm:cursor-default">
+                                                    class="flex-1 min-w-0 flex items-start gap-3 text-left cursor-pointer sm:cursor-default">
                                                 <span x-html="avatarUsuario(tr.usuario)"></span>
                                                 <div class="flex-1 min-w-0">
                                                     <p class="font-semibold text-gray-900 dark:text-gray-100 truncate" x-text="tr.usuario.nombre"></p>
@@ -773,8 +790,20 @@ require_once __DIR__ . '/componentes/candado-en-progreso.php';
                                                 <i data-lucide="chevron-down" class="sm:hidden w-4 h-4 text-gray-400 flex-shrink-0 mt-1 transition-transform"
                                                    :class="abierta ? 'rotate-180' : ''"></i>
                                             </button>
+                                            <!-- v7.30: reasignación masiva de esta persona -->
+                                            <button type="button" x-show="moviblesMasiva(tr).length > 0" @click="abierta = true; alternarMasiva(tr)" :aria-pressed="enMasiva(tr) ? 'true' : 'false'"
+                                                    :class="enMasiva(tr) ? 'bg-blue-600 border-blue-600 text-white' : 'border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-900/30'"
+                                                    class="flex-shrink-0 min-h-[44px] px-2.5 rounded-lg border text-xs font-semibold leading-tight text-center transition">
+                                                Reasignación<br class="sm:hidden"> masiva
+                                            </button>
+                                            </div>
 
                                             <div :class="abierta ? '' : 'hidden sm:block'">
+                                            <label x-show="enMasiva(tr) && paraTodasMasiva(tr).length > 0"
+                                                   class="flex items-center gap-3 min-h-[44px] px-2.5 mb-1.5 rounded-lg bg-blue-50 dark:bg-blue-900/30 text-sm font-medium text-blue-900 dark:text-blue-100 cursor-pointer">
+                                                <input type="checkbox" class="w-5 h-5 flex-shrink-0 accent-blue-600" :checked="todasMasiva(tr)" @change="marcarTodasMasiva(tr)">
+                                                <span x-text="(todasMasiva(tr) ? 'Deseleccionar todas (' : 'Seleccionar todas (') + paraTodasMasiva(tr).length + ')'"></span>
+                                            </label>
                                             <template x-if="colaVentana(tr).length === 0">
                                                 <p class="text-xs text-gray-500 dark:text-gray-400 italic"
                                                    x-text="ventana === 'noche' ? 'Sin piezas de noche asignadas.' : 'Sin habitaciones asignadas.'"></p>
@@ -784,7 +813,11 @@ require_once __DIR__ . '/componentes/candado-en-progreso.php';
                                                 <ul class="space-y-1.5">
                                                     <template x-for="(hab, idx) in colaVentana(tr)" :key="hab.habitacion_id">
                                                         <li class="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-gray-50 dark:bg-gray-700/50 rounded-lg">
-                                                            <div class="flex items-center gap-2 min-w-0 flex-1">
+                                                            <div class="flex items-center gap-2 min-w-0 flex-1" :class="enMasiva(tr) ? 'min-h-[40px] cursor-pointer' : ''" @click="marcarMasiva(tr, hab)">
+                                                                <template x-if="enMasiva(tr) && hab.id && esReasignable(hab.estado)">
+                                                                    <input type="checkbox" class="w-5 h-5 flex-shrink-0 accent-blue-600" :checked="masiva.sel.includes(hab.id)"
+                                                                           @click.stop @change="marcarMasiva(tr, hab)" :aria-label="'Seleccionar habitación ' + hab.numero">
+                                                                </template>
                                                                 <span class="font-semibold text-sm text-gray-900 dark:text-gray-100 truncate" x-text="hab.numero"></span>
                                                                 <template x-if="chapaCorta(hab.chapa)">
                                                                     <span class="px-1 py-0.5 rounded text-[10px] font-bold leading-none flex-shrink-0" :class="chapaCorta(hab.chapa).c" :title="chapaCorta(hab.chapa).title" x-text="chapaCorta(hab.chapa).t"></span>
@@ -806,7 +839,7 @@ require_once __DIR__ . '/componentes/candado-en-progreso.php';
                                                                           x-text="hab.franja"></span>
                                                                 </template>
                                                             </div>
-                                                            <template x-if="esReasignable(hab.estado)">
+                                                            <template x-if="esReasignable(hab.estado) && !enMasiva(tr)">
                                                                 <div class="flex items-center gap-1.5 flex-shrink-0">
                                                                     <!-- Modo Clásico nunca tuvo reorden de cola (a diferencia del
                                                                          Tablero, que lo hace arrastrando) — subir/bajar cubre el
@@ -1043,6 +1076,75 @@ require_once __DIR__ . '/componentes/candado-en-progreso.php';
                 </div>
             </template>
 
+            <!-- v7.30 «Reasignación masiva»: barra y ventana, comunes a Tablero y Clásico. El espacio es para que la
+                 barra no tape la última pieza. -->
+            <div x-show="masiva.trId !== null" x-cloak class="h-20" aria-hidden="true"></div>
+            <div x-show="masiva.trId !== null" x-cloak
+                 class="fixed bottom-0 left-0 right-0 z-40 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 px-4 py-3 shadow-lg">
+                <div class="max-w-5xl mx-auto flex items-center justify-between gap-3">
+                    <p class="min-w-0 text-sm font-medium text-gray-900 dark:text-gray-100">
+                        <span x-text="masiva.sel.length === 1 ? '1 seleccionada' : masiva.sel.length + ' seleccionadas'"></span>
+                        <span class="block text-xs font-normal text-gray-500 dark:text-gray-400 truncate" x-text="origenMasiva() ? 'de ' + origenMasiva().usuario.nombre : ''"></span>
+                    </p>
+                    <div class="flex items-center gap-2 flex-shrink-0">
+                        <button type="button" @click="cerrarMasiva()"
+                                class="min-h-[44px] px-3 text-sm font-medium rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200">Cancelar</button>
+                        <button type="button" @click="abrirModalMasiva()" :disabled="masiva.sel.length === 0"
+                                class="min-h-[44px] px-4 text-sm font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50 disabled:cursor-not-allowed">Mover a…</button>
+                    </div>
+                </div>
+            </div>
+            <div x-show="masiva.modal" x-cloak
+                 @keydown.escape.window="masiva.modal && cerrarModalMasiva()"
+                 class="fixed inset-0 z-50 flex items-end md:items-center justify-center p-4 bg-black/50"
+                 @click.self="cerrarModalMasiva()">
+                <div class="bg-white dark:bg-gray-800 rounded-xl max-w-md w-full p-5 shadow-xl max-h-[85vh] overflow-y-auto"
+                     role="dialog" aria-modal="true" aria-labelledby="masiva-titulo">
+                    <div class="flex items-start justify-between gap-2 mb-3">
+                        <div class="min-w-0">
+                            <h3 id="masiva-titulo" class="text-lg font-semibold text-gray-900 dark:text-gray-100"
+                                x-text="masiva.sel.length === 1 ? 'Mover 1 habitación' : 'Mover ' + masiva.sel.length + ' habitaciones'"></h3>
+                            <p class="text-xs text-gray-500 dark:text-gray-400" x-text="(origenMasiva() ? 'De ' + origenMasiva().usuario.nombre + ': ' : '') + numerosMasiva()"></p>
+                        </div>
+                        <button type="button" @click="cerrarModalMasiva()" class="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-2xl text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700" aria-label="Cerrar">&times;</button>
+                    </div>
+                    <p x-show="enProgresoMasiva().length > 0"
+                       class="text-sm text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-2 mb-3"
+                       x-text="'En progreso: ' + enProgresoMasiva().join(', ') + '. Si las mueves, se reinician y la persona pierde lo avanzado.'"></p>
+                    <p class="text-xs uppercase text-gray-500 dark:text-gray-400 tracking-wide mb-2">1. ¿Por qué las cambias?</p>
+                    <p x-show="motivosReasignarCargando && motivosReasignar.length === 0" class="text-sm text-gray-500 dark:text-gray-400">Cargando motivos...</p>
+                    <p x-show="motivosReasignarError" class="text-sm text-red-600 dark:text-red-400" x-text="motivosReasignarError"></p>
+                    <div class="grid grid-cols-2 gap-2 mb-4" role="radiogroup" aria-label="Motivo de la reasignación">
+                        <template x-for="m in motivosReasignar" :key="m.id">
+                            <button type="button" role="radio" :aria-checked="masiva.opcionId === m.id ? 'true' : 'false'"
+                                    @click="masiva.opcionId = m.id" :disabled="masiva.enviando"
+                                    :class="masiva.opcionId === m.id
+                                        ? 'border-blue-600 bg-blue-50 dark:bg-blue-900/30 text-blue-800 dark:text-blue-200'
+                                        : 'border-gray-200 dark:border-gray-600 text-gray-800 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700'"
+                                    class="min-h-[48px] rounded-xl border-2 px-3 text-sm font-medium text-left"><span x-text="m.nombre"></span></button>
+                        </template>
+                    </div>
+                    <p class="text-xs uppercase text-gray-500 dark:text-gray-400 tracking-wide mb-2">2. Enviar a (ordenado por menor carga)</p>
+                    <p x-show="masiva.opcionId === null" class="text-xs text-gray-500 dark:text-gray-400 mb-2">Primero elige el motivo.</p>
+                    <p x-show="masiva.error" class="text-sm text-red-600 dark:text-red-400 mb-2" role="alert" x-text="masiva.error"></p>
+                    <ul class="space-y-1.5 max-h-60 overflow-y-auto">
+                        <template x-for="dest in destinosMasiva()" :key="dest.usuario.id">
+                            <li>
+                                <button type="button" @click="confirmarMasiva(dest)" :disabled="masiva.enviando || masiva.opcionId === null"
+                                        class="w-full min-h-[44px] flex items-center justify-between gap-3 px-3 py-2 bg-gray-50 dark:bg-gray-700/50 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed">
+                                    <span class="flex items-center gap-2 min-w-0">
+                                        <span x-html="avatarUsuario(dest.usuario)"></span>
+                                        <span class="text-sm font-medium text-gray-900 dark:text-gray-100 truncate" x-text="dest.usuario.nombre"></span>
+                                        <span x-show="dest.usuario.grupo === 'otros'" class="text-[10px] px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-600 text-gray-700 dark:text-gray-200 flex-shrink-0">Otros</span>
+                                    </span>
+                                    <span class="text-xs text-gray-500 dark:text-gray-400 flex-shrink-0" x-text="(progresoDe(dest).pendientes + progresoDe(dest).en_progreso) + ' pendientes'"></span>
+                                </button>
+                            </li>
+                        </template>
+                    </ul>
+                </div>
+            </div>
+
             <!-- Va afuera de los modos: se abre desde el tablero. -->
             <!-- Modal: motivo al ARRASTRAR una pieza de una persona a otra en el tablero (v7.3). La
                  tarjeta no se mueve hasta confirmar: «Cancelar» la deja donde estaba. -->
@@ -1151,6 +1253,8 @@ function asignacionesApp() {
         modalReasignar: { abierto: false, origen: null, habitacion: null, opcionId: null, enviando: false },
         // Arrastre de una persona a otra en el tablero (v7.3): antes de mover se elige el motivo.
         modalArrastre: { abierto: false, origenTr: null, destino: null, hab: null, rid: null, opcionId: null, enviando: false },
+        // v7.30 «Reasignación masiva»: trId = persona con las casillas a la vista (null = ninguna).
+        masiva: { trId: null, sel: [], modal: false, opcionId: null, enviando: false, error: '' },
         // Opciones de la lista «reasignar» (Ajustes → Checklists y listas), se piden una vez.
         motivosReasignar: [],
         motivosReasignarCargando: false,
@@ -1243,6 +1347,7 @@ function asignacionesApp() {
             d.setDate(d.getDate() + delta);
             this.fecha = d.toISOString().slice(0, 10);
             this.seleccionadas = [];
+            this.cerrarMasiva();
             this.filtroDia = 'todas';
             this.cargar();
         },
@@ -1250,6 +1355,7 @@ function asignacionesApp() {
         irAHoy() {
             this.fecha = window.hoyServidor();
             this.seleccionadas = [];
+            this.cerrarMasiva();
             this.filtroDia = 'todas';
             this.cargar();
         },
@@ -1269,6 +1375,7 @@ function asignacionesApp() {
                 // Limpiar seleccionadas que ya no estén a la vista: en sin_asignar de la pestaña (o que el
                 // filtro del día futuro oculta, v7.15), en volver-a-limpiar o en las Día/Noche barridas (v7.25).
                 this.soltarSeleccionOculta();
+                this.podarMasiva();
             } catch (e) {
                 this.error = 'No pudimos conectar con el servidor.';
             } finally {
@@ -1297,6 +1404,7 @@ function asignacionesApp() {
         setModo(m) {
             this.modo = m;
             localStorage.setItem('asignaciones_modo', m);
+            this.cerrarMasiva();
             this.seleccionadas = [];
             this.$nextTick(function () { lucide.createIcons(); });
         },
@@ -1321,6 +1429,7 @@ function asignacionesApp() {
         setHotel(valor) {
             this.hotel = valor;
             localStorage.setItem('asignaciones_hotel', valor);
+            this.cerrarMasiva();
             this.seleccionadas = [];
             this.filtroDia = 'todas';
             this.cargar();
@@ -1336,6 +1445,7 @@ function asignacionesApp() {
         setVentana(v) {
             this.ventana = v;
             localStorage.setItem('asignaciones_ventana', v);
+            this.cerrarMasiva();
             this.seleccionadas = [];
             this.filtroDia = 'todas';
             this.$nextTick(function () { lucide.createIcons(); });
@@ -1479,6 +1589,7 @@ function asignacionesApp() {
         setGrupoEquipo(g) {
             this.grupoEquipo = g;
             localStorage.setItem('asignaciones_grupo', g);
+            this.cerrarMasiva();
             this.$nextTick(function () { lucide.createIcons(); });
         },
 
@@ -1625,6 +1736,7 @@ function asignacionesApp() {
         // --- Selección (chips clásicos y toque de tarjeta en el tablero) ---
 
         toggleSeleccion(id) {
+            this.cerrarMasiva();
             var idx = this.seleccionadas.indexOf(id);
             if (idx === -1) this.seleccionadas.push(id);
             else this.seleccionadas.splice(idx, 1);
@@ -1982,6 +2094,136 @@ function asignacionesApp() {
             } finally {
                 this.modalReasignar.enviando = false;
             }
+        },
+
+        // --- Reasignación masiva (v7.30) ---
+        // Botón en la esquina de cada persona: aparecen las casillas en su lista, se eligen las piezas y van todas a
+        // otra persona con un solo motivo. Una persona a la vez. masiva.sel guarda el id de la TARJETA (asignación).
+
+        enMasiva(tr) {
+            return this.masiva.trId === tr.usuario.id;
+        },
+
+        origenMasiva() {
+            var id = this.masiva.trId;
+            if (id === null || !this.data) return null;
+            return this.data.trabajadores.find(function (t) { return t.usuario.id === id; }) || null;
+        },
+
+        // Lo que se puede mover de la pestaña (Día o Noche): mismas reglas que el botón «Reasignar».
+        moviblesMasiva(tr) {
+            var self = this;
+            return this.colaVentana(tr).filter(function (h) { return h.id && self.esReasignable(h.estado); });
+        },
+
+        // «Seleccionar todas» deja fuera las que están en progreso: esas se marcan a mano.
+        paraTodasMasiva(tr) {
+            var self = this;
+            return this.moviblesMasiva(tr).filter(function (h) { return self.esFuturo || h.estado !== 'en_progreso'; });
+        },
+
+        todasMasiva(tr) {
+            var sel = this.masiva.sel;
+            var lista = this.paraTodasMasiva(tr);
+            return lista.length > 0 && lista.every(function (h) { return sel.includes(h.id); });
+        },
+
+        alternarMasiva(tr) {
+            if (this.enMasiva(tr)) { this.cerrarMasiva(); return; }
+            this.seleccionadas = [];
+            this.masiva = { trId: tr.usuario.id, sel: [], modal: false, opcionId: null, enviando: false, error: '' };
+        },
+
+        cerrarMasiva() {
+            if (this.masiva.enviando) return;
+            this.masiva = { trId: null, sel: [], modal: false, opcionId: null, enviando: false, error: '' };
+            // Vuelven los botones de cada pieza: hay que dibujar sus íconos.
+            this.$nextTick(function () { lucide.createIcons(); });
+        },
+
+        marcarMasiva(tr, hab) {
+            if (!this.enMasiva(tr) || !hab.id || !this.esReasignable(hab.estado)) return;
+            var i = this.masiva.sel.indexOf(hab.id);
+            if (i === -1) this.masiva.sel.push(hab.id);
+            else this.masiva.sel.splice(i, 1);
+        },
+
+        marcarTodasMasiva(tr) {
+            this.masiva.sel = this.todasMasiva(tr) ? [] : this.paraTodasMasiva(tr).map(function (h) { return h.id; });
+        },
+
+        elegidasMasiva() {
+            var tr = this.origenMasiva();
+            var sel = this.masiva.sel;
+            return tr ? this.moviblesMasiva(tr).filter(function (h) { return sel.includes(h.id); }) : [];
+        },
+
+        numerosMasiva() {
+            return this.elegidasMasiva().map(function (h) { return h.numero; }).join(', ');
+        },
+
+        enProgresoMasiva() {
+            if (this.esFuturo) return [];
+            return this.elegidasMasiva().filter(function (h) { return h.estado === 'en_progreso'; }).map(function (h) { return h.numero; });
+        },
+
+        // Tras recargar: se suelta lo que ya no se puede mover y, si no queda nada, se cierra.
+        podarMasiva() {
+            if (this.masiva.trId === null) return;
+            var tr = this.origenMasiva();
+            if (!tr || this.moviblesMasiva(tr).length === 0) { this.cerrarMasiva(); return; }
+            this.masiva.sel = this.elegidasMasiva().map(function (h) { return h.id; });
+            if (this.masiva.sel.length === 0) this.masiva.modal = false;
+        },
+
+        abrirModalMasiva() {
+            if (this.masiva.sel.length === 0) return;
+            this.masiva.modal = true;
+            this.masiva.error = '';
+            this.asegurarMotivosReasignar();
+        },
+
+        cerrarModalMasiva() {
+            if (!this.masiva.enviando) this.masiva.modal = false;
+        },
+
+        destinosMasiva() {
+            if (!this.masiva.modal || !this.data) return [];
+            var self = this;
+            var carga = function (t) { var p = self.progresoDe(t); return p.pendientes + p.en_progreso; };
+            return this.data.trabajadores
+                .filter(function (t) { return t.usuario.id !== self.masiva.trId; })
+                .sort(function (a, b) { return carga(a) - carga(b); });
+        },
+
+        async confirmarMasiva(dest) {
+            var m = this.masiva;
+            if (m.enviando || m.opcionId === null || m.sel.length === 0) return;
+            m.enviando = true;
+            m.error = '';
+            var listo = false;
+            try {
+                var r = await apiPost('/api/asignaciones/reasignar-lote', {
+                    asignacion_ids: m.sel.slice(), usuario_id: dest.usuario.id, fecha: this.fecha, opcion_id: m.opcionId,
+                    // Las que la ventana avisó que pierden lo avanzado. Otra que se empiece entremedio frena el lote.
+                    en_progreso_ids: this.esFuturo ? [] : this.elegidasMasiva().filter(function (h) { return h.estado === 'en_progreso'; }).map(function (h) { return h.id; })
+                });
+                if (r && r.ok) {
+                    listo = true;
+                    this.mostrarToast('exito', (r.data.total === 1 ? '1 habitación movida a ' : r.data.total + ' habitaciones movidas a ') + dest.usuario.nombre + '.');
+                } else {
+                    m.error = (r && r.error && r.error.mensaje) || 'No pudimos mover las habitaciones.';
+                }
+            } catch (e) {
+                m.error = 'No pudimos conectar con el servidor. Revisa la lista antes de volver a intentar.';
+            }
+            m.enviando = false;
+            // Las casillas siguen a la vista para repartir el resto; el motivo queda elegido.
+            if (listo) { m.sel = []; m.modal = false; }
+            var error = m.error;
+            await this.cargar();
+            // Si al recargar se cerró la ventana, el motivo del rechazo no se pierde.
+            if (error && !this.masiva.modal) this.mostrarToast('error', error);
         },
 
         // --- Desasignar (botón clásico) ---

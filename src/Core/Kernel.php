@@ -363,6 +363,11 @@ final class Kernel
             $authCheck,
             new PermissionCheck('asignaciones.asignar_manual'),
         ]);
+        // v7.30: «Reasignación masiva» (varias tarjetas a otra persona, un solo motivo).
+        $router->post('/api/asignaciones/reasignar-lote', [$asignaciones, 'reasignarLote'], [
+            $authCheck,
+            new PermissionCheck('asignaciones.asignar_manual'),
+        ]);
         $router->post('/api/asignaciones/desasignar', [$asignaciones, 'desasignar'], [
             $authCheck,
             new PermissionCheck('asignaciones.asignar_manual'),

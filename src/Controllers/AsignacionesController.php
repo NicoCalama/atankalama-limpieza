@@ -117,6 +117,45 @@ final class AsignacionesController
         return Response::ok(['asignacion' => $a->toArray()], 201);
     }
 
+    /**
+     * POST /api/asignaciones/reasignar-lote {asignacion_ids, usuario_id, fecha, opcion_id, en_progreso_ids?}
+     * v7.30 «Reasignación masiva»: mueve varias tarjetas a otra persona con un solo motivo. Se valida todo antes de
+     * mover: si una no se puede, no se mueve ninguna. Ver AsignacionService::reasignarLote().
+     */
+    public function reasignarLote(Request $request): Response
+    {
+        $asignacionIds = $request->input('asignacion_ids');
+        $enProgreso = $request->input('en_progreso_ids');
+        $usuarioId = $request->inputInt('usuario_id');
+        $fecha = $request->inputString('fecha');
+        $opcionId = $request->inputInt('opcion_id');
+
+        if (!is_array($asignacionIds) || $asignacionIds === [] || $usuarioId === null || $fecha === '') {
+            return Response::error('PARAMETROS_INVALIDOS', 'asignacion_ids, usuario_id y fecha son requeridos.', 400);
+        }
+        if ($this->esDiaPasado($fecha)) {
+            return $this->diaCerrado();
+        }
+        if ($opcionId === null) {
+            return Response::error('OPCION_REQUERIDA', 'Elige por qué las cambias de persona.', 400);
+        }
+        try {
+            $motivo = (new ListasOpcionesService())->opcionActiva('reasignar', $opcionId)['nombre'];
+            $movidas = $this->svc->reasignarLote(
+                array_values(array_map('intval', $asignacionIds)), $usuarioId, $fecha, $motivo, $opcionId,
+                $request->usuario?->id,
+                puedeMoverEnProgreso: $this->puedeMoverEnProgreso($request),
+                enProgresoIds: array_map('intval', is_array($enProgreso) ? array_values($enProgreso) : []),
+            );
+        } catch (ListasOpcionesException | AsignacionException $e) {
+            return Response::error($e->codigo, $e->getMessage(), $e->httpStatus);
+        }
+        return Response::ok([
+            'asignaciones' => array_map(static fn($a) => $a->toArray(), $movidas),
+            'total' => count($movidas),
+        ], 201);
+    }
+
     public function desasignar(Request $request): Response
     {
         $habitacionId = $request->inputInt('habitacion_id');

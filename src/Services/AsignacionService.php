@@ -335,6 +335,7 @@ final class AsignacionService
      *                                   exigirPuedeMoverEnProgreso). Default false: seguro por omisión.
      * @param string|null $notaAviso Frase que se suma al aviso «Nueva habitación asignada» (p. ej. que es
      *                               una re-limpieza de la inspección pre-entrega y su motivo).
+     * @param bool $avisar false = sin el aviso por pieza (reasignarLote() manda uno solo por el lote).
      */
     public function asignarManual(
         int $habitacionId,
@@ -344,29 +345,11 @@ final class AsignacionService
         ?string $franja = null,
         bool $puedeMoverEnProgreso = false,
         ?string $notaAviso = null,
+        bool $avisar = true,
     ): Asignacion {
         $this->validarFecha($fecha);
         $franja = $this->validarFranja($franja);
-        // v7.5: la habitación de prueba solo se le asigna a quien la puede ver: así nunca le llega a
-        // una persona del hotel ni su aviso de asignación.
-        if (HabitacionesPrueba::esPrueba($habitacionId) && !HabitacionesPrueba::usuarioPuedeVer($usuarioId)) {
-            throw new AsignacionException(
-                'HABITACION_DE_PRUEBA',
-                'La habitación de prueba solo se le puede asignar a quien tiene permiso para verla.',
-                403
-            );
-        }
-        // v7.8: una pieza en mantención o cerrada en Cloudbeds no se asigna para hoy. Sí se puede
-        // preasignar para otro día: si ese día sigue bloqueada, el sync la saca de la cola.
-        if ($fecha === date('Y-m-d') && ($bloqueo = BloqueosService::bloqueoActual($habitacionId)) !== null) {
-            $hasta = $bloqueo['hasta'] !== null ? ' hasta el ' . date('d/m/Y', (int) strtotime($bloqueo['hasta'])) : '';
-            throw new AsignacionException(
-                'HABITACION_BLOQUEADA',
-                'La habitación está ' . BloqueosService::comoEsta($bloqueo['tipo']) . "{$hasta}. No se puede asignar hoy.",
-                409
-            );
-        }
-        $this->exigirNocheDisponible($habitacionId, $fecha);
+        $this->exigirAsignable($habitacionId, $usuarioId, $fecha);
         // v7.26: con dos tarjetas, asignar en una ventana solo reemplaza la tarjeta de esa ventana.
         $ventana = self::ventanaDe($franja);
         $soloVentana = $this->llevaDosTarjetasId($habitacionId, $fecha) ? $ventana : null;
@@ -438,7 +421,7 @@ final class AsignacionService
             ?? throw new AsignacionException('ASIGNACION_NO_CREADA', 'Error al crear asignación.', 500);
 
         $hab = Database::fetchOne('SELECT numero FROM #__habitaciones WHERE id = ?', [$habitacionId]);
-        if ($hab !== null) {
+        if ($avisar && $hab !== null) {
             $cuandoTexto = $fecha === date('Y-m-d') ? 'para hoy' : 'para el ' . date('d-m-Y', strtotime($fecha));
             if ($franja === Asignacion::FRANJA_NOCHE) {
                 $cuandoTexto .= ' (limpieza de noche, desde las ' . (new HoraTardeService())->hora() . ')';
@@ -455,6 +438,31 @@ final class AsignacionService
         }
 
         return $asignacion;
+    }
+
+    /** Lo que impide asignarle una pieza a alguien, sin mirar quién la tiene hoy. */
+    private function exigirAsignable(int $habitacionId, int $usuarioId, string $fecha): void
+    {
+        // v7.5: la habitación de prueba solo se le asigna a quien la puede ver: así nunca le llega a
+        // una persona del hotel ni su aviso de asignación.
+        if (HabitacionesPrueba::esPrueba($habitacionId) && !HabitacionesPrueba::usuarioPuedeVer($usuarioId)) {
+            throw new AsignacionException(
+                'HABITACION_DE_PRUEBA',
+                'La habitación de prueba solo se le puede asignar a quien tiene permiso para verla.',
+                403
+            );
+        }
+        // v7.8: una pieza en mantención o cerrada en Cloudbeds no se asigna para hoy. Sí se puede
+        // preasignar para otro día: si ese día sigue bloqueada, el sync la saca de la cola.
+        if ($fecha === date('Y-m-d') && ($bloqueo = BloqueosService::bloqueoActual($habitacionId)) !== null) {
+            $hasta = $bloqueo['hasta'] !== null ? ' hasta el ' . date('d/m/Y', (int) strtotime($bloqueo['hasta'])) : '';
+            throw new AsignacionException(
+                'HABITACION_BLOQUEADA',
+                'La habitación está ' . BloqueosService::comoEsta($bloqueo['tipo']) . "{$hasta}. No se puede asignar hoy.",
+                409
+            );
+        }
+        $this->exigirNocheDisponible($habitacionId, $fecha);
     }
 
     /**
@@ -585,6 +593,102 @@ final class AsignacionService
             'habitacion_id' => $habitacionId, 'usuario_id' => $usuarioId, 'motivo' => $motivo, 'opcion_id' => $opcionId,
         ]);
         return $asignacion;
+    }
+
+    /** Tope de «Reasignación masiva»: más que la cola de una persona en un día. */
+    private const MAX_LOTE = 100;
+
+    /**
+     * v7.30 «Reasignación masiva» (pedido del 02/12/2026): mueve varias tarjetas a otra persona con un solo motivo,
+     * p. ej. cuando alguien no llega. Todo el lote se valida antes de mover: si una pieza ya no se puede, no se mueve
+     * ninguna y el mensaje dice cuál. No va en una transacción porque una pieza rechazada avisa a Cloudbeds por red.
+     *
+     * Misma regla que desasignar(): hoy solo se mueve lo que no está hecho. Quien las recibe ve un solo aviso; el
+     * audit_log queda pieza por pieza, como reasignar().
+     *
+     * @param list<int> $asignacionIds
+     * @param list<int> $enProgresoIds las tarjetas en progreso que la pantalla avisó que pierden lo avanzado. Una que
+     *                                 se empezó mientras se elegía no está acá y frena el lote (también para Admin).
+     * @return list<Asignacion>
+     */
+    public function reasignarLote(
+        array $asignacionIds,
+        int $usuarioId,
+        string $fecha,
+        string $motivo,
+        ?int $opcionId = null,
+        ?int $asignadoPor = null,
+        bool $puedeMoverEnProgreso = false,
+        array $enProgresoIds = [],
+    ): array {
+        $this->validarFecha($fecha);
+        $asignacionIds = array_values(array_unique($asignacionIds));
+        if ($asignacionIds === [] || count($asignacionIds) > self::MAX_LOTE) {
+            throw new AsignacionException('PARAMETROS_INVALIDOS', 'Elige entre 1 y ' . self::MAX_LOTE . ' habitaciones.', 400);
+        }
+        if (Database::fetchOne('SELECT 1 FROM #__usuarios WHERE id = ? AND activo = 1', [$usuarioId]) === null) {
+            throw new AsignacionException('USUARIO_NO_ENCONTRADO', 'Esa persona ya no está activa. Recarga la pantalla.', 404);
+        }
+
+        $esFutura = $fecha > date('Y-m-d');
+        $movibles = [Habitacion::ESTADO_SUCIA, Habitacion::ESTADO_EN_PROGRESO, Habitacion::ESTADO_RECHAZADA, self::ESTADO_TARJETA_PROGRAMADA];
+        $lote = [];
+        foreach ($asignacionIds as $id) {
+            $f = Database::fetchOne(
+                'SELECT a.*, h.numero, h.estado, h.es_nochero, h.nochero_modo, h.nochero_hasta, h.es_espacio_comun, h.nochero_ultima_reversion
+                   FROM #__asignaciones a JOIN #__habitaciones h ON h.id = a.habitacion_id
+                  WHERE a.id = ? AND a.fecha = ? AND a.activa = 1',
+                [$id, $fecha]
+            );
+            if ($f === null) {
+                throw new AsignacionException('ASIGNACION_NO_ENCONTRADA', 'Una de las habitaciones ya cambió de persona. No se movió ninguna: revisa la lista y vuelve a elegir.', 409);
+            }
+            $habitacionId = (int) $f['habitacion_id'];
+            $numero = (string) $f['numero'];
+            if ((int) $f['usuario_id'] === $usuarioId) {
+                throw new AsignacionException('MISMA_PERSONA', "La {$numero} ya es de esa persona. No se movió ninguna.", 400);
+            }
+            $franja = isset($f['franja']) ? (string) $f['franja'] : null;
+            if (!$esFutura) {
+                $dos = self::llevaDosTarjetas($f, $fecha);
+                $estado = $dos ? $this->estadoDeFilaTarjeta($f) : (string) $f['estado'];
+                if (!in_array($estado, $movibles, true)) {
+                    throw new AsignacionException('ESTADO_NO_REASIGNABLE', "La {$numero} ya está hecha. No se movió ninguna: revisa la lista y vuelve a elegir.", 409);
+                }
+                $this->exigirPuedeMoverEnProgreso($habitacionId, $fecha, $puedeMoverEnProgreso, $dos ? self::ventanaDe($franja) : null);
+                if ($estado === Habitacion::ESTADO_EN_PROGRESO && !in_array($id, $enProgresoIds, true)) {
+                    throw new AsignacionException('HABITACION_EMPEZADA', "La {$numero} se empezó a limpiar mientras elegías. No se movió ninguna: revisa la lista y vuelve a elegir.", 409);
+                }
+            }
+            try {
+                $this->exigirAsignable($habitacionId, $usuarioId, $fecha);
+            } catch (AsignacionException $e) {
+                throw new AsignacionException($e->codigo, "{$numero}: {$e->getMessage()} No se movió ninguna.", $e->httpStatus);
+            }
+            $lote[] = ['habitacion_id' => $habitacionId, 'numero' => $numero, 'franja' => $franja];
+        }
+
+        $n = count($lote);
+        $movidas = [];
+        foreach ($lote as $l) {
+            $a = $this->asignarManual($l['habitacion_id'], $usuarioId, $fecha, $asignadoPor, $l['franja'], $puedeMoverEnProgreso, avisar: false);
+            Logger::audit($asignadoPor, 'asignacion.reasignar', 'asignacion', $a->id, [
+                'habitacion_id' => $l['habitacion_id'], 'usuario_id' => $usuarioId, 'motivo' => $motivo, 'opcion_id' => $opcionId,
+                'lote' => $n,
+            ]);
+            $movidas[] = $a;
+        }
+
+        $cuando = $esFutura ? 'para el ' . date('d-m-Y', (int) strtotime($fecha)) : 'para hoy';
+        $numeros = implode(', ', array_column($lote, 'numero'));
+        $this->notificaciones->crear(
+            $usuarioId,
+            'asignacion',
+            $n === 1 ? 'Nueva habitación asignada' : "{$n} habitaciones asignadas",
+            ($n === 1 ? "Se te asignó la habitación {$numeros}" : "Se te asignaron {$n} habitaciones: {$numeros}") . " {$cuando}.",
+            Url::a('/habitaciones')
+        );
+        return $movidas;
     }
 
     /**

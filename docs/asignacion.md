@@ -330,6 +330,23 @@ lista trabajadores ordenados por menor carga y permite elegir **franja** (opcion
 Reasignar y desasignar individuales son **modales** por pieza. Usa los mismos
 endpoints que el tablero.
 
+### 5.1 Reasignación masiva (v7.30, pedido del 02/12/2026)
+
+Para cuando una persona no llega: pasar varias piezas a otra sin hacerlo una por una. Está en Tablero y en Clásico.
+
+- **Botón «Reasignación masiva»** en la esquina superior derecha de cada persona con algo que mover. Al tocarlo aparece
+  una casilla a la izquierda de cada número y, arriba de la lista, «Seleccionar todas / Deseleccionar todas». Se puede
+  tocar toda la fila. Una persona a la vez; mientras está activo se esconden los botones de cada pieza y no se arrastra.
+- **«Mover a…»** (barra inferior): un solo motivo de la lista «reasignar» y la persona que las recibe, por menor carga.
+  Después las casillas siguen a la vista, para repartir el resto a otra persona. Se sale con «Cancelar».
+- **Qué se puede mover:** lo mismo que con «Reasignar» (§4.4), en la pestaña Día o Noche que se ve. Las hechas no llevan
+  casilla. Las que están en progreso solo con `asignaciones.mover_en_progreso`; «Seleccionar todas» no las incluye y la
+  ventana avisa cuáles pierden lo avanzado.
+- **Servidor** (`POST /api/asignaciones/reasignar-lote`, `AsignacionService::reasignarLote`): valida todo el lote antes
+  de mover. Si una pieza ya cambió (la terminaron, la empezaron, es de otra persona, quedó bloqueada) no mueve ninguna y
+  dice cuál. Cada pieza hereda su franja y queda su fila `asignacion.reasignar` en el `audit_log`. Quien las recibe ve
+  **un solo aviso** con los números.
+
 ## 6. Auto-asignar (round-robin)
 
 Botón **Auto** (gate `asignaciones.auto_asignar`) → `POST /api/asignaciones/auto`

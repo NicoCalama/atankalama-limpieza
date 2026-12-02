@@ -5100,3 +5100,29 @@ otro día, se corrige la fecha y se rearma.
 
 **Desplegada el 02/12/2026** (ZIP subido por Nicolás, sin SQL; aviso ~16:50 Chile): `/api/health` 200 a las 16:51 con `db`,
 `env` y `esquema` ok. Smoke OK (confirmado por Nicolás).
+
+### 11.65 Release "toallas a la vista y reasignación masiva" → v7.30
+
+Origen: video de gerencia y pedido de Nicolás del 02/12/2026. Reglas en [habitaciones.md](habitaciones.md) §8.5 y
+[asignacion.md](asignacion.md) §5.1.
+
+**Sin SQL**, sin `.env`, sin `vendor/`, sin estáticos de `public/` y sin cambios en los cron. Sin permisos nuevos.
+
+**ZIP:** `build/limpieza-v730-delta.zip` (se extrae en `public_html/`), 12 archivos: `CHANGELOG.md`, 4 de `src/Controllers`
+y `src/Core` (`AsignacionesController`, `HabitacionesController`, `HomeController`, `Kernel`), `AsignacionService` y
+`ToallasService`, y 5 de `views/` (`asignaciones`, `auditoria-detalle`, `habitaciones`, `home-trabajador` y el nuevo
+`componentes/toallas-adicionales.php`). La fila del `CHANGELOG.md` va fechada el 02/12/2026; si se sube
+otro día, se corrige la fecha y se rearma.
+**Vuelta atrás:** `build/limpieza-v730-vuelta-atras.zip`, los 11 archivos modificados como estaban en la v7.29.1
+(`17110e9`). El componente nuevo queda sin uso.
+
+**Cuándo subir:** fuera de 15:45–16:05 y de 23:45–00:00.
+
+**Smoke:**
+1. Badge **v7.30** (en incógnito) y `/api/health` 200.
+2. Habitaciones: toda tarjeta muestra la toalla. Las piezas con adicionales de la estadía muestran su número; el resto, 0.
+3. En la PRUEBA: ⋮ → «Toallas adicionales» → 2 → «Registrar»: la tarjeta sube en 2 sin recargar.
+4. Asignaciones: «Reasignación masiva» en una persona, «Seleccionar todas» y **Cancelar** (no mueve nada).
+5. La lista de Habitaciones no tarda más que antes (suma una consulta por pieza con toallas en 90 días).
+
+**Al final se escribe** «Desplegada el …».
