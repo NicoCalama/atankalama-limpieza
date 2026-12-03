@@ -5199,3 +5199,6 @@ Decisión de Nicolás (03/12/2026): actividades extras = (act. por hora − cort
 La columna `act_extras` de `build/consultas/analisis-bono-noviembre-2026.sql` todavía usa la fórmula anterior.
 
 **Al final se escribe** «Desplegada el …».
+
+**Desplegada el 03/12/2026** (ZIP subido por Nicolás, sin SQL): `/api/health` 200 a las 01:56 Chile con `db`, `env` y `esquema`
+ok. En el Excel de noviembre («Ambos hoteles») solo cambió «Actividades extras», con los valores esperados. Código = `3c5c68c`.
