@@ -5173,3 +5173,6 @@ Las consultas de `build/consultas/analisis-bono-noviembre-2026.sql` todavía res
 solo calzan con el Excel si sus turnos son de 8 h.
 
 **Al final se escribe** «Desplegada el …».
+
+**Desplegada el 03/12/2026** (ZIP subido por Nicolás, sin SQL): `/api/health` 200 a las 00:43 Chile con `db`, `env` y `esquema`
+ok. El Excel de noviembre («Ambos hoteles») da las horas esperadas en todas las completas. Código = `9a80974`.
