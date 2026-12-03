@@ -27,6 +27,7 @@ medios**.
 
 | Versión | Qué cambió |
 |---|---|
+| **v7.30.3** · 03/12/2026 | Bono de Aseo por hora: las «Actividades extras» se calculan solo con las horas ordinarias, (act. por hora − corte) × (horas en Aseo − horas extras) · Act. por hora, eficacia y KPIs Calidad no cambian · Noviembre se recalcula solo |
 | **v7.30.2** · 03/12/2026 | Bono de Aseo por hora: en jornada completa cada día trabajado vale 7,5 h, sin importar el horario que tenga su turno en el calendario (antes, acortar un turno bajaba sus horas y subía el bono) · En Cambio Tarea, 8 h en jornada completa siempre significan «todo el día» · Noviembre se recalcula solo |
 | **v7.30.1** · 02/12/2026 | Aseo ve en su tarjeta si la habitación es Día, Noche o Día/Noche, en Habitaciones y en «Habitación actual» del Inicio (solo para verla, no se puede cambiar) |
 | **v7.30** · 02/12/2026 | Toallas adicionales a la vista: la tarjeta de la habitación muestra una toalla con la cantidad que entregó Recepción (0 si no hay), también en «Habitación actual» y en la inspección · El número dura toda la estadía y vuelve a 0 al aprobarse la limpieza de salida o al cambiar el huésped · Asignaciones: «Reasignación masiva» en cada persona, con casillas para elegir varias habitaciones (o todas) y pasarlas a otra persona con un solo motivo |

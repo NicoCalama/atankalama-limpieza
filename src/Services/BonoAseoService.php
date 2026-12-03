@@ -206,14 +206,17 @@ final class BonoAseoService
      *   act_hora F  = hab. hechas ÷ horas en Aseo
      *   eficacia L  = min(F ÷ base, 1)
      *   observ.  M, logro N, factor O y resultado J: igual que calcular()
-     *   extras   I  = max(hab. hechas − base × horas, 0)
+     *   extras   I  = max(F − base, 0) × horas ordinarias, con ordinarias = horas en Aseo − horas extras
+     *
+     * Las horas extras entran en el ritmo F, pero no en I (v7.30.3, decisión de Nicolás del 03/12/2026): se
+     * pagan aparte. Si las horas en otras áreas se comen todas las ordinarias, I es 0.
      *
      * $minutosAseo null o sin horas (HorasAseoService: sin jornada o sin horas): F, L, N, O, J e I quedan
      * null, no se inventan. El observadas M se calcula igual.
      *
      * @return array{base: float, act_hora: ?float, observadas_pct: ?float, eficacia_pct: ?float, logro_pct: ?float, factor_peso: ?float, resultado_pct: ?float, extras: ?float}
      */
-    public static function calcularPorHora(int $habHechas, ?int $minutosAseo, int $observaciones, float $corte): array
+    public static function calcularPorHora(int $habHechas, ?int $minutosAseo, int $minutosExtras, int $observaciones, float $corte): array
     {
         $horas = ($minutosAseo !== null && $minutosAseo > 0) ? $minutosAseo / 60 : null;
         $f = $horas !== null ? $habHechas / $horas : null;
@@ -222,7 +225,8 @@ final class BonoAseoService
         $n = ($l !== null && $m !== null) ? (1 - $m) * $l : null;
         $o = $n === null ? null : self::factorPeso($n);
         $j = ($n !== null && $o !== null) ? $n * $o : null;
-        $i = $horas !== null ? max($habHechas - $corte * $horas, 0.0) : null;
+        $ordinarias = $horas !== null ? max($horas - $minutosExtras / 60, 0.0) : null;
+        $i = ($f !== null && $ordinarias !== null) ? max($f - $corte, 0.0) * $ordinarias : null;
 
         $pct = static fn (?float $v): ?float => $v === null ? null : round($v * 100, 1);
         return [

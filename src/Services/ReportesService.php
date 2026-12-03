@@ -135,7 +135,13 @@ final class ReportesService
                 'creditos_asignados' => (int) $t['esperado_creditos'],
                 'eficiencia_pct'     => $t['eficiencia_pct'],
                 'bono'               => $porHora
-                    ? BonoAseoService::calcularPorHora((int) $t['habitaciones'], $t['horas_aseo']['minutos_aseo'] ?? null, $observaciones, $corte)
+                    ? BonoAseoService::calcularPorHora(
+                        (int) $t['habitaciones'],
+                        $t['horas_aseo']['minutos_aseo'] ?? null,
+                        $t['horas_aseo']['minutos_extras'] ?? 0,
+                        $observaciones,
+                        $corte
+                    )
                     : BonoAseoService::calcular((int) $t['habitaciones'], (int) $t['dias_trabajados'], $t['jornada'], $observaciones, $corte),
             ];
         }, $this->fichaTrabajadores($desde, $hasta, $hotel));

@@ -139,10 +139,12 @@ final class HorasAseoServiceTest extends TestCase
 
         $completo = $this->horas(['2026-11-03'], 'completa', '2026-11-01', '2026-11-30');
         $this->assertSame(10.0, $completo['extras']);
+        $this->assertSame(600, $completo['minutos_extras']);
         $this->assertSame(17.5, $completo['aseo']);
 
         $parcial = $this->horas(['2026-11-03'], 'completa', '2026-11-01', '2026-11-29');
         $this->assertSame(0.0, $parcial['extras']);
+        $this->assertSame(0, $parcial['minutos_extras']);
         $this->assertSame(7.5, $parcial['aseo']);
     }
 
@@ -254,7 +256,7 @@ final class HorasAseoServiceTest extends TestCase
 
     /**
      * @param list<string> $fechas
-     * @return array{turno: float, extras: float, otras_areas: float, aseo: ?float, minutos_aseo: ?int, dias_estimados: int, estado: string}
+     * @return array{turno: float, extras: float, otras_areas: float, aseo: ?float, minutos_aseo: ?int, minutos_extras: int, dias_estimados: int, estado: string}
      */
     private function horas(array $fechas, ?string $jornada, string $desde = '2026-11-01', string $hasta = '2026-11-30'): array
     {

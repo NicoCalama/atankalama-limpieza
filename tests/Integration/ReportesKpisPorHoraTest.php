@@ -83,7 +83,19 @@ final class ReportesKpisPorHoraTest extends TestCase
         $this->assertSame(4, $ana['habitaciones']);
         $this->assertSame(0.25, $ana['bono']['act_hora'], '4 piezas ÷ 16 h');
         $this->assertArrayNotHasKey('act_dia', $ana['bono']);
-        $this->assertSame(BonoAseoService::calcularPorHora(4, 960, 0, 2.4), $ana['bono'], 'corte derivado de 18 ÷ 7,5');
+        $this->assertSame(BonoAseoService::calcularPorHora(4, 960, 180, 0, 2.4), $ana['bono'], 'corte derivado de 18 ÷ 7,5');
+    }
+
+    /** v7.30.3: 4 piezas ÷ 16 h = 0,25; (0,25 − corte) × 13 h ordinarias. */
+    public function testLasActividadesExtrasDelResumenNoCuentanLasHorasExtras(): void
+    {
+        $this->jornadaDeAna('2026-11');
+
+        $ana = array_values(array_filter(
+            $this->rep->resumenMensual(2026, 11, 'ambos', 0.05),
+            static fn (array $f): bool => $f['nombre'] === 'Ana'
+        ))[0];
+        $this->assertSame(2.6, $ana['bono']['extras'], '(0,25 − 0,05) × (16 − 3)');
     }
 
     public function testLosMismosDatosEnOctubreSiguenPorDia(): void

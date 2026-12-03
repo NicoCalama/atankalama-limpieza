@@ -76,6 +76,8 @@ Decisión de Nicolás del 08/11/2026: «se tiene hasta el 6 de cada mes para rel
 - **Horas en Aseo del mes** = horas de turno de los días trabajados + **extras del mes** − horas en otras áreas
   ([cambio-tarea.md](cambio-tarea.md) §6). Detalle en [kpis-sueldos.md](kpis-sueldos.md), «KPIs por hora».
 - **Bono y Productividad se miden por hora**, con el corte escrito directo por hora.
+- **Actividades extras** (v7.30.3, Nicolás, 03/12/2026): las horas extras cuentan para el ritmo (act. por hora), pero las
+  actividades extras son (act. por hora − corte) × (horas en Aseo − horas extras).
 - **Período que no es el mes completo** (decisión de Nicolás, 08/11/2026): las extras se cargan como total del mes,
   así que **solo suman si el período cubre el mes entero**. En los KPIs del 1 al 15 no suman y el indicador dice «sin
   extras del mes». El resumen mensual y el Excel siempre son del mes completo.

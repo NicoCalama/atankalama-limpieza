@@ -104,7 +104,7 @@ final class BonoAseoServiceTest extends TestCase
     public function testPorHoraUsaLasMismasFormulasQueLaPlanilla(): void
     {
         // 90 hab. en 75 h con corte 2,4 equivale a 90 hab. en 10 días con corte 18: eficacia 50 %.
-        $b = BonoAseoService::calcularPorHora(90, 4500, 0, 2.4);
+        $b = BonoAseoService::calcularPorHora(90, 4500, 0, 0, 2.4);
         $this->assertSame(2.4, $b['base']);
         $this->assertSame(1.2, $b['act_hora']);
         $this->assertSame(50.0, $b['eficacia_pct']);
@@ -122,20 +122,36 @@ final class BonoAseoServiceTest extends TestCase
     public function testPorHoraLaActividadVaConDosDecimales(): void
     {
         // 37 hab. en 15,6 h = 2,371…: con un decimal se vería como 2,4, que es justo un corte típico.
-        $this->assertSame(2.37, BonoAseoService::calcularPorHora(37, 936, 0, 2.4)['act_hora']);
+        $this->assertSame(2.37, BonoAseoService::calcularPorHora(37, 936, 0, 0, 2.4)['act_hora']);
     }
 
     public function testPorHoraLasExtrasSonLoQuePasaDelCortePorLasHoras(): void
     {
-        $b = BonoAseoService::calcularPorHora(100, 2400, 0, 2.0);
+        $b = BonoAseoService::calcularPorHora(100, 2400, 0, 0, 2.0);
         $this->assertSame(100.0, $b['eficacia_pct'], 'tope 100 %');
-        $this->assertSame(20.0, $b['extras'], '100 − 2 × 40 h');
+        $this->assertSame(20.0, $b['extras'], '(2,5 − 2) × 40 h');
+    }
+
+    /** v7.30.3 (Nicolás, 03/12/2026): las horas extras cuentan para el ritmo, no para las actividades extras. */
+    public function testPorHoraLasActividadesExtrasUsanSoloLasHorasOrdinarias(): void
+    {
+        $con = BonoAseoService::calcularPorHora(420, 140 * 60, 30 * 60, 0, 2.4);
+        $this->assertSame(3.0, $con['act_hora'], 'ritmo sobre las 140 h');
+        $this->assertSame(66.0, $con['extras'], '(3 − 2,4) × 110 h');
+
+        $sin = BonoAseoService::calcularPorHora(420, 140 * 60, 0, 0, 2.4);
+        $this->assertSame(84.0, $sin['extras']);
+        unset($con['extras'], $sin['extras']);
+        $this->assertSame($sin, $con, 'lo demás no cambia');
+
+        $this->assertSame(0.0, BonoAseoService::calcularPorHora(60, 1200, 1500, 0, 2.4)['extras'], 'sin horas ordinarias');
+        $this->assertSame(0.0, BonoAseoService::calcularPorHora(20, 1200, 120, 0, 2.4)['extras'], 'bajo el corte');
     }
 
     public function testPorHoraSinHorasNoInventaNada(): void
     {
         foreach ([null, 0, -30] as $minutos) {
-            $b = BonoAseoService::calcularPorHora(10, $minutos, 2, 2.4);
+            $b = BonoAseoService::calcularPorHora(10, $minutos, 60, 2, 2.4);
             $this->assertNull($b['act_hora'], var_export($minutos, true));
             $this->assertNull($b['eficacia_pct']);
             $this->assertNull($b['logro_pct']);
@@ -148,7 +164,7 @@ final class BonoAseoServiceTest extends TestCase
 
     public function testPorHoraSinHabitacionesDejaElBonoVacioComoElCalculoPorDia(): void
     {
-        $b = BonoAseoService::calcularPorHora(0, 450, 0, 2.4);
+        $b = BonoAseoService::calcularPorHora(0, 450, 0, 0, 2.4);
         $this->assertSame(0.0, $b['act_hora']);
         $this->assertNull($b['observadas_pct']);
         $this->assertNull($b['logro_pct']);

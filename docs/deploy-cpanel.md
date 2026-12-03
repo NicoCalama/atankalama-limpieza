@@ -5176,3 +5176,26 @@ solo calzan con el Excel si sus turnos son de 8 h.
 
 **Desplegada el 03/12/2026** (ZIP subido por Nicolás, sin SQL): `/api/health` 200 a las 00:43 Chile con `db`, `env` y `esquema`
 ok. El Excel de noviembre («Ambos hoteles») da las horas esperadas en todas las completas. Código = `9a80974`.
+
+### 11.68 Release "actividades extras solo con horas ordinarias" → v7.30.3
+
+Decisión de Nicolás (03/12/2026): actividades extras = (act. por hora − corte) × (horas en Aseo − horas extras). Reglas en
+[kpis-sueldos.md](kpis-sueldos.md). Solo cambia esa columna, desde noviembre de 2026.
+
+**Sin SQL**, sin `.env`, sin `vendor/`, sin estáticos de `public/` y sin cambios en los cron.
+
+**ZIP:** `build/limpieza-v7303-delta.zip` (se extrae en `public_html/`), 5 archivos: `CHANGELOG.md`, `BonoAseoService`,
+`HorasAseoService` y `ReportesService` de `src/Services`, y `views/reportes.php` (la ayuda del título «Extras»). La fila del
+`CHANGELOG.md` va fechada el 03/12/2026; si se sube otro día, se corrige la fecha y se rearma.
+**Vuelta atrás:** `build/limpieza-v7303-vuelta-atras.zip`, los mismos archivos en la v7.30.2 (`9a80974`).
+
+**Cuándo subir:** fuera de 15:45–16:05 y de 23:45–00:00. Antes del 07/12, para cerrar noviembre con el número bueno.
+
+**Smoke:**
+1. Badge **v7.30.3** (en incógnito) y `/api/health` 200.
+2. Excel mensual de noviembre («Ambos hoteles»): solo cambia «Actividades extras», y solo en quien tiene horas extras y pasa
+   el corte. Los valores por persona quedan fuera del repo, que es público.
+
+La columna `act_extras` de `build/consultas/analisis-bono-noviembre-2026.sql` todavía usa la fórmula anterior.
+
+**Al final se escribe** «Desplegada el …».

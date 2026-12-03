@@ -45,7 +45,7 @@ final class HorasAseoService
     /**
      * @param array<int, list<string>> $fechasPorUsuario uid → días trabajados ('YYYY-MM-DD')
      * @param array<int, ?string>      $jornadas         uid → completa | parcial | null
-     * @return array<int, array{turno: float, extras: float, otras_areas: float, aseo: ?float, minutos_aseo: ?int, dias_estimados: int, estado: string}>
+     * @return array<int, array{turno: float, extras: float, otras_areas: float, aseo: ?float, minutos_aseo: ?int, minutos_extras: int, dias_estimados: int, estado: string}>
      */
     public function calcular(array $fechasPorUsuario, array $jornadas, string $desde, string $hasta): array
     {
@@ -94,6 +94,7 @@ final class HorasAseoService
                 'otras_areas'    => $horas($minOtras),
                 'aseo'           => $ok ? $horas($total) : null,
                 'minutos_aseo'   => $ok ? $total : null,
+                'minutos_extras' => $minExtras,
                 'dias_estimados' => $estimados,
                 'estado'         => $estado,
             ];
