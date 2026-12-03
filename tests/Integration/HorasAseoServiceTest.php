@@ -33,7 +33,7 @@ final class HorasAseoServiceTest extends TestCase
         $this->svc = new HorasAseoService();
     }
 
-    public function testLaJornadaCompletaDescuentaLaColacionYLaParcialValeCuatroHoras(): void
+    public function testLaJornadaCompletaValeSieteHorasYMediaYLaParcialCuatro(): void
     {
         $this->turno('2026-11-03', $this->manana);
 
@@ -71,12 +71,12 @@ final class HorasAseoServiceTest extends TestCase
 
     public function testUnDiaSinTurnoValeLaJornadaEstandarAunqueTengaOtrosTurnosEnElMes(): void
     {
-        $this->turno('2026-11-03', $this->manana); // 450 min netos
-        $this->turno('2026-11-04', $this->corto);  // 210 min netos: no cambia lo que vale el día sin turno
+        $this->turno('2026-11-03', $this->manana);
+        $this->turno('2026-11-04', $this->corto); // v7.30.2: un turno de 4 h en completa también vale 7,5 h
 
         $h = $this->horas(['2026-11-03', '2026-11-04', '2026-11-05'], 'completa', '2026-11-01', '2026-11-07');
         $this->assertSame(1, $h['dias_estimados']);
-        $this->assertSame(450 + 210 + 450, $h['minutos_aseo'], 'el 05 vale 7,5 h');
+        $this->assertSame(3 * 450, $h['minutos_aseo']);
     }
 
     public function testSinNingunTurnoCadaDiaValeLaJornadaEstandar(): void
@@ -93,12 +93,30 @@ final class HorasAseoServiceTest extends TestCase
 
     public function testUnTurnoSinMinutosSeTrataComoSinTurno(): void
     {
-        Database::execute("INSERT INTO turnos (nombre, hora_inicio, hora_fin) VALUES ('nulo', '08:00', '08:30')");
-        $this->turno('2026-11-03', Database::lastInsertId()); // 30 min − 30 de colación = 0
+        Database::execute("INSERT INTO turnos (nombre, hora_inicio, hora_fin) VALUES ('nulo', '08:00', '08:00')");
+        $this->turno('2026-11-03', Database::lastInsertId());
 
-        $h = $this->horas(['2026-11-03'], 'completa', '2026-11-01', '2026-11-07');
-        $this->assertSame(450, $h['minutos_aseo']);
+        $h = $this->horas(['2026-11-03'], 'parcial', '2026-11-01', '2026-11-07');
+        $this->assertSame(240, $h['minutos_aseo']);
         $this->assertSame(1, $h['dias_estimados']);
+    }
+
+    /** v7.30.2: el 02/12/2026 acortaron los turnos en el calendario y las completas bajaron a 7 h por día. */
+    public function testEditarElTurnoNoCambiaLasHorasDeLaJornadaCompleta(): void
+    {
+        $this->turno('2026-11-03', $this->manana);
+        $this->turno('2026-11-04', $this->manana);
+        $this->turno('2026-11-05', $this->manana);
+        $this->otraArea('2026-11-04', 480); // todo el día
+        $this->otraArea('2026-11-05', 240); // medio día
+        $dias = ['2026-11-03', '2026-11-04', '2026-11-05'];
+        $antes = $this->horas($dias, 'completa');
+        $this->assertSame([22.5, 11.5, 11.0], [$antes['turno'], $antes['otras_areas'], $antes['aseo']]);
+
+        foreach (['15:30', '12:00', '18:00'] as $fin) {
+            Database::execute('UPDATE turnos SET hora_fin = ? WHERE id = ?', [$fin, $this->manana]);
+            $this->assertSame($antes, $this->horas($dias, 'completa'), "turno 08:00–{$fin}");
+        }
     }
 
     public function testSinJornadaNoSeCalculan(): void

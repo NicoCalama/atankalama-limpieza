@@ -684,11 +684,11 @@ horas extras tenía el hab./día «al cielo». Desde **noviembre de 2026** el bo
 | M, N, O, J | % observadas, logro, factor, KPIs Calidad | igual que antes |
 | I | Actividades extras | `max(hab. hechas − base × horas, 0)` |
 
-**Horas de un día:** las de su turno. La jornada completa descuenta 30 min de colación (08–16 son 7,5 h); la parcial
+**Horas de un día:** la jornada completa vale **7,5 h fijas**, sin mirar el turno cargado (v7.30.2); la parcial
 cuenta el turno con un **tope de 4 h** (v7.29.1): las «Ayudante Aseo» trabajan 4 h al día, y su turno de 8 h en el
 calendario es la ventana en que lo hacen. **Un día trabajado sin turno cargado vale siempre la jornada estándar**: 7,5 h en jornada
 completa y 4 h en parcial (decisiones de Nicolás, 08 y 09/11/2026: si limpió, vino, y el personal se divide entre completa y
-parcial). La fila lo avisa con la etiqueta «N días sin turno». Si después le cargan el turno, el número se corrige solo.
+parcial). La fila lo avisa con la etiqueta «N días sin turno». Si después le cargan el turno, la etiqueta se quita sola.
 
 **Horas extras** ([horas-extras.md](horas-extras.md)): son un total por persona y mes, así que solo suman en un período
 que **cubre el mes completo** (desde ≤ día 1 y hasta ≥ último día). En uno parcial no suman y el indicador dice «sin
@@ -696,9 +696,9 @@ extras del mes». El resumen mensual y el Excel siempre son del mes completo. Se
 siguiente: **el bono de un mes queda definitivo recién después de esa fecha**.
 
 **Horas en otras áreas** ([cambio-tarea.md](cambio-tarea.md)): se descuentan sobre el total y no por día, para que las
-que pasan del turno de ese día se compensen con las extras. Solo las de los días que entran en la fila. Anotar
-exactamente el largo del turno (8 h en un 08–16) significa «todo el día» y descuenta sus horas de trabajo (7,5 h en
-completa, 4 h en parcial).
+que pasan del turno de ese día se compensen con las extras. Solo las de los días que entran en la fila. En
+completa, anotar 8 h significa «todo el día» y descuenta 7,5 h, sea cual sea su turno (v7.30.2); en parcial, anotar
+exactamente el largo de su turno descuenta 4 h.
 
 **No se inventan horas.** Si falta el dato, el bono queda «—» y la fila dice por qué:
 - **Sin jornada:** la colación depende de ella. La jornada no tiene historial: si cambia a mitad de mes, aplica a todo
@@ -842,4 +842,5 @@ re-clean **<5%**.
 | 08/11/2026 | **v7.17 «Horas extras» (decisiones de Nicolás):** se adelanta la ventana de extras del Admin como entrega propia y los «KPIs por hora» pasan a ser la **v7.18**. Las extras se cargan como **total del mes por persona** (no con fecha), en una **cuadrícula del año** (personas × meses) en Reportes → Mensual; cada mes se escribe desde su día 1 hasta el **6 del mes siguiente** y después queda en solo lectura. Permiso nuevo `horas_extras.registrar` (Admin). Solo guarda el dato: el bono todavía no cambia. Queda por decidir en la v7.18 cómo cuentan las extras en un período que no es el mes completo. Ver [horas-extras.md](horas-extras.md). |
 | 08/11/2026 | **v7.18 «KPIs por hora» (decisiones de Nicolás):** las extras solo suman si el período cubre el mes completo; en uno parcial, el indicador dice «sin extras del mes». Plan aprobado con estas reglas: un período que empieza antes del 01/11 sigue por día; un día solo cuenta si la persona empezó alguna limpieza (pieza o área común) o tiene horas anotadas, así que tener piezas a su nombre sin empezar no suma (reemplaza, desde noviembre, la definición del 30/09); anotar el largo exacto del turno descuenta sus horas de trabajo; un día trabajado sin turno cargado vale siempre la jornada estándar, 7,5 h en completa y 3,75 h en parcial (reemplaza al «promedio de sus turnos del mes» del 07/11); sin jornada o sin horas, el bono queda «—» con el motivo; corte por hora entre 0,50 y 6,00, derivado del corte por día ÷ 7,5 si no hay uno guardado; con un hotel filtrado, las extras van enteras; la Productividad por hora usa las hab. hechas, igual que el bono. Ver «KPIs por hora». |
 | 02/12/2026 | **v7.29.1 — la jornada parcial vale 4 h por día (decisión de Nicolás, «los parciales trabajan 4 horas al día»):** al revisar el bono de noviembre (primer mes por hora) las 12 «Ayudante Aseo» tenían en el calendario turnos de 8 h (08–16 o 14–22), y la app les contaba 8 h por día: con el mismo corte por hora, su meta pasaba de 9 hab/día (octubre) a 19,2, y su eficacia caía a la mitad (p. ej. 69,8 % en vez de 100 %). El turno de 8 h es la ventana en que trabajan, no sus horas: en parcial cada día vale el turno con un **tope de 4 h** (`HorasTurno::MAX_PARCIAL_MIN`), igual que un día sin turno. Anotar el turno completo en otras áreas descuenta esas 4 h; otras cantidades se descuentan tal cual. Sin SQL: noviembre se recalcula al leer. A las completas no les cambia nada. Análisis en `build/consultas/analisis-bono-noviembre-2026.sql`. |
+| 03/12/2026 | **v7.30.2 — la jornada completa vale 7,5 h fijas por día (decisión de Nicolás):** el 02/12 se acortaron turnos en el calendario y, como la app restaba la colación al turno cargado, las completas bajaron a 7 h por día o menos y su bono de noviembre subió solo. Ahora el calendario no mueve sus horas (`HorasTurno::COMPLETA_MIN`): lo que trabajen de más va en Horas extras y el apoyo en otras áreas, en Cambio Tarea, donde 8 h siempre son «todo el día». Consecuencia aceptada: un día trabajado a medias también vale 7,5 h. La parcial sigue igual (tope de 4 h). Las alertas predictivas siguen leyendo el turno. Sin SQL. |
 | 09/11/2026 | **v7.18.1 (decisión de Nicolás):** el turno parcial es de 4 h, así que un día trabajado sin turno cargado en jornada parcial vale 4 h y no 3,75 h. La jornada completa sigue en 7,5 h. |

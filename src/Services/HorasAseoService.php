@@ -14,16 +14,18 @@ use Atankalama\Limpieza\Helpers\HorasTurno;
  *   horas en Aseo = horas de turno de los días trabajados + extras del mes − horas en otras áreas
  *
  *  - Los días trabajados los decide ReportesService::fichaTrabajadores (también por hotel); aquí solo llegan.
- *  - Las horas de un día son las de su turno (HorasTurno: jornada completa sin los 30 min de colación;
- *    parcial con tope de 4 h, porque su turno de 8 h es solo la ventana en que trabaja). Un
+ *  - Un día de jornada completa vale siempre 7,5 h, sin mirar el turno cargado (v7.30.2, Nicolás,
+ *    03/12/2026). En parcial son las horas de su turno con tope de 4 h, porque su turno de 8 h es solo la
+ *    ventana en que trabaja (HorasTurno). Un
  *    día trabajado sin turno cargado vale siempre la jornada estándar de la persona (MINUTOS_ESTANDAR;
  *    decisión de Nicolás, 08/11/2026): si limpió, vino, y el personal se divide entre completa y parcial.
  *  - Las extras son un total por persona y mes: solo suman los meses que el período cubre completos. Son
  *    de la persona y no de un hotel, así que van enteras también con un hotel filtrado.
  *  - Las horas en otras áreas se descuentan solo de los días que entran en la fila. El descuento es sobre
  *    el total y no por día: las que pasan del turno de ese día se compensan con las extras. Anotar
- *    exactamente el largo del turno (8 h en un 08–16) significa «todo el día»: descuenta sus horas de
- *    trabajo (7,5 h), porque la colación no se trabaja en ningún lado (decisión de Nicolás, 08/11/2026).
+ *    exactamente el largo del día significa «todo el día» y descuenta sus horas de trabajo: en completa, 8 h
+ *    (siempre, sin mirar el turno) descuentan 7,5 h, porque la colación no se trabaja en ningún lado (decisión
+ *    de Nicolás, 08/11/2026); en parcial, el largo de su turno descuenta 4 h.
  *
  * Sin jornada no se sabe la colación ni la jornada estándar, y un total de 0 o menos no permite dividir. En
  * esos casos el total queda null con su estado, y el bono muestra «—».
@@ -38,7 +40,7 @@ final class HorasAseoService
      * Minutos de un día sin turno cargado: 7,5 h en jornada completa y 4 h en parcial (Nicolás, 09/11/2026).
      * Las 4 h de la parcial son también el tope de un día CON turno (HorasTurno::MAX_PARCIAL_MIN, 02/12/2026).
      */
-    public const MINUTOS_ESTANDAR = ['completa' => 450, 'parcial' => HorasTurno::MAX_PARCIAL_MIN];
+    public const MINUTOS_ESTANDAR = ['completa' => HorasTurno::COMPLETA_MIN, 'parcial' => HorasTurno::MAX_PARCIAL_MIN];
 
     /**
      * @param array<int, list<string>> $fechasPorUsuario uid → días trabajados ('YYYY-MM-DD')
@@ -133,7 +135,8 @@ final class HorasAseoService
     }
 
     /**
-     * Minutos del turno de cada persona y día del período: los de trabajo (netos) y el largo total (bruto).
+     * Minutos del turno de cada persona y día del período: los de trabajo (netos) y el largo total (bruto). En
+     * jornada completa los dos son fijos (7,5 h y 8 h): el calendario solo dice si el día tiene turno.
      *
      * @param list<int>           $ids
      * @param array<int, ?string> $jornadas
@@ -153,7 +156,9 @@ final class HorasAseoService
             $uid = (int) $f['usuario_id'];
             $porDia[$uid][(string) $f['fecha']] = [
                 'netos' => HorasTurno::minutosNetos((string) $f['hora_inicio'], (string) $f['hora_fin'], $jornadas[$uid] ?? null),
-                'bruto' => HorasTurno::minutosEntre((string) $f['hora_inicio'], (string) $f['hora_fin']),
+                'bruto' => ($jornadas[$uid] ?? null) === 'completa'
+                    ? HorasTurno::COMPLETA_MIN + HorasTurno::COLACION_COMPLETA_MIN
+                    : HorasTurno::minutosEntre((string) $f['hora_inicio'], (string) $f['hora_fin']),
             ];
         }
         return $porDia;

@@ -8,8 +8,10 @@ namespace Atankalama\Limpieza\Helpers;
  * Horas de trabajo de un turno (v7.16, pedido de gerencia del 06/11/2026). El bono de Aseo pasa a medirse
  * por hora (v7.18), y las horas de cada día salen del turno de la persona.
  *
- * Jornada completa: el turno incluye 30 min de colación NO pagada (Nicolás, 07/11/2026), así que un turno
- * 08:00–16:00 son 7,5 h de trabajo, que es para lo que está pensado el corte del bono. La jornada parcial
+ * Jornada completa: 7,5 h fijas por día (COMPLETA_MIN), diga lo que diga el calendario (v7.30.2, decisión de
+ * Nicolás del 03/12/2026). Son las de un turno 08:00–16:00 menos 30 min de colación NO pagada (07/11/2026), que
+ * es para lo que está pensado el corte del bono. Antes se restaba la colación al turno cargado, y al acortarse
+ * los turnos en el calendario el día bajaba a 7 h o menos y el bono subía solo. La jornada parcial
  * no tiene colación: cuenta el turno, con un tope de 4 h (MAX_PARCIAL_MIN). Sin jornada definida no se
  * descuenta nada (no se inventa).
  *
@@ -22,6 +24,8 @@ namespace Atankalama\Limpieza\Helpers;
 final class HorasTurno
 {
     public const COLACION_COMPLETA_MIN = 30;
+    /** Minutos de trabajo de un día de jornada completa, sin mirar el turno cargado (Nicolás, 03/12/2026). */
+    public const COMPLETA_MIN = 450;
     /** Minutos de trabajo de un día de jornada parcial, aunque su turno sea más largo (Nicolás, 02/12/2026). */
     public const MAX_PARCIAL_MIN = 240;
 
@@ -37,18 +41,17 @@ final class HorasTurno
     }
 
     /**
-     * Minutos de trabajo del turno: en jornada completa, el turno menos la colación; en parcial, el turno con
-     * tope de 4 h. Nunca negativo.
+     * Minutos de trabajo del día: en jornada completa, siempre 7,5 h; en parcial, el turno con tope de 4 h;
+     * sin jornada, el turno entero.
      */
     public static function minutosNetos(string $inicio, string $fin, ?string $jornada): int
     {
-        $total = self::minutosEntre($inicio, $fin);
-        if ($jornada === 'completa') {
-            $total -= self::COLACION_COMPLETA_MIN;
-        } elseif ($jornada === 'parcial') {
-            $total = min($total, self::MAX_PARCIAL_MIN);
-        }
-        return max(0, $total);
+        $turno = self::minutosEntre($inicio, $fin);
+        return match ($jornada) {
+            'completa' => self::COMPLETA_MIN,
+            'parcial'  => min($turno, self::MAX_PARCIAL_MIN),
+            default    => $turno,
+        };
     }
 
     private static function aMinutos(string $hora): ?int

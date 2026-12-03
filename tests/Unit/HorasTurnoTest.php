@@ -8,15 +8,18 @@ use Atankalama\Limpieza\Helpers\HorasTurno;
 use PHPUnit\Framework\TestCase;
 
 /**
- * v7.16: horas de trabajo de un turno. Jornada completa = turno menos 30 min de colación no pagada
- * (Nicolás, 07/11/2026): 08:00–16:00 son 7,5 h, para lo que está pensado el corte del bono.
+ * Horas de trabajo de un día (v7.16). Jornada completa = 7,5 h fijas, sin mirar el turno cargado (v7.30.2,
+ * Nicolás, 03/12/2026): es para lo que está pensado el corte del bono.
  */
 final class HorasTurnoTest extends TestCase
 {
-    public function testJornadaCompletaDescuentaLaColacion(): void
+    public function testJornadaCompletaValeSieteHorasYMediaSinMirarElTurno(): void
     {
         $this->assertSame(450, HorasTurno::minutosNetos('08:00', '16:00', 'completa'));
         $this->assertSame(450, HorasTurno::minutosNetos('14:00', '22:00', 'completa'));
+        $this->assertSame(450, HorasTurno::minutosNetos('08:00', '15:30', 'completa'), 'turno cargado ya sin la colación');
+        $this->assertSame(450, HorasTurno::minutosNetos('08:00', '12:00', 'completa'));
+        $this->assertSame(450, HorasTurno::minutosNetos('08:00', '18:00', 'completa'), 'lo de más va en Horas extras');
     }
 
     public function testSinJornadaCuentaElTurnoEntero(): void
@@ -39,10 +42,5 @@ final class HorasTurnoTest extends TestCase
         $this->assertSame(0, HorasTurno::minutosEntre('22:00', '06:00'));
         $this->assertSame(0, HorasTurno::minutosEntre('08:00', '08:00'));
         $this->assertSame(0, HorasTurno::minutosEntre('8 am', '16:00'));
-    }
-
-    public function testUnTurnoMuyCortoNoQuedaNegativo(): void
-    {
-        $this->assertSame(0, HorasTurno::minutosNetos('08:00', '08:20', 'completa'));
     }
 }

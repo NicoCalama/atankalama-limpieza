@@ -55,8 +55,8 @@ Ana Rojas y «munoz» a Muñoz. Si nadie coincide, lo dice. Funciona solo en el 
   que no viene se borra. La ficha muestra «Guardando...», «✓ Guardado» o «No se guardó».
 - **Sin cuentas de horas en Aseo:** la ficha no muestra cuántas horas le quedan en Aseo (decisión de Nicolás,
   08/11/2026). La supervisora solo anota las horas en otras áreas; las extras las carga el Admin en Reportes → Mensual → «Horas extras» (v7.17, [horas-extras.md](horas-extras.md)).
-  - La cuenta la hace Reportes (§6): el turno de jornada completa descuenta 30 min de colación no pagada, así que 08–16
-    son 7,5 h (`HorasTurno`); la jornada parcial cuenta el turno con un tope de 4 h, porque trabaja 4 h al día y su
+  - La cuenta la hace Reportes (§6): un día de jornada completa vale siempre 7,5 h, sin mirar el turno cargado
+    (`HorasTurno`; v7.30.2, Nicolás, 03/12/2026); la jornada parcial cuenta el turno con un tope de 4 h, porque trabaja 4 h al día y su
     turno de 8 h es la ventana en que lo hace (v7.29.1, Nicolás, 02/12/2026).
 - **Sin turno:** quien trabajó sin turno cargado sale con la etiqueta «Sin turno».
   - Si quien mira tiene `turnos.asignar_a_usuario`, en la ficha elige qué turno hizo y toca «Cargar turno». Usa el
@@ -95,7 +95,7 @@ Decisión de Nicolás del 07/11/2026: «que las personas se vuelvan menos procra
 - **Horas en Aseo del mes** = horas de turno de los días trabajados + extras del Admin − horas en otras áreas.
   - Cuentan los días con alguna limpieza empezada (pieza o área común) o con horas anotadas. Tener piezas a su nombre
     sin empezar no hace día trabajado.
-  - En jornada completa, el turno descuenta la colación. En parcial, el día vale como máximo 4 h aunque su turno sea
+  - En jornada completa, cada día vale 7,5 h fijas (v7.30.2). En parcial, el día vale como máximo 4 h aunque su turno sea
     de 8 h (v7.29.1).
   - Si alguien trabajó sin turno, ese día vale la jornada estándar: 7,5 h en completa y 4 h en parcial.
 - **Bono y Productividad se miden en hab./hora.** El corte se escribe directo por hora y la base es la misma para
@@ -103,8 +103,8 @@ Decisión de Nicolás del 07/11/2026: «que las personas se vuelvan menos procra
 - **Las extras valen como horas normales.** Se cargan como total del mes (v7.17, [horas-extras.md](horas-extras.md)) y
   solo suman si el período cubre el mes completo.
 - **Las horas en otras áreas se descuentan sobre el total del mes**, no día por día: las que pasan del turno de ese día
-  se compensan con las extras. Anotar exactamente el largo del turno (8 h en un 08–16) significa «todo el día» y
-  descuenta sus horas de trabajo (7,5 h en completa; 4 h en parcial, también si su turno es de 8 h).
+  se compensan con las extras. En completa, anotar 8 h significa «todo el día» y descuenta 7,5 h, sea cual sea su
+  turno (v7.30.2); en parcial, anotar exactamente el largo de su turno descuenta 4 h, también si es de 8 h.
 
 Detalle en [kpis-sueldos.md](kpis-sueldos.md), «KPIs por hora».
 

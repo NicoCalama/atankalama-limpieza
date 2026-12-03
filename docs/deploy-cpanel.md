@@ -5148,3 +5148,28 @@ Habitaciones. Para Recepción y Supervisora la chapa sigue igual (se toca y se c
 
 **Desplegada el 02/12/2026** (ZIP subido por Nicolás, sin SQL): `/api/health` revisado a las 17:54 Chile, 200 con `db`, `env` y
 `esquema` ok. Smoke OK (confirmado por Nicolás). Código = `bde4ce6`.
+
+### 11.67 Release "jornada completa de 7,5 h fijas en el bono por hora" → v7.30.2
+
+Origen: el 02/12/2026 se acortaron turnos en el calendario y el Excel de noviembre pasó a contar 7 h por día (o menos) a las
+completas. Decisión de Nicolás (03/12/2026): en jornada completa el día vale 7,5 h para el sistema, sin mirar el turno. Reglas en
+[kpis-sueldos.md](kpis-sueldos.md), «Horas de un día». La parcial no cambia.
+
+**Sin SQL**, sin `.env`, sin `vendor/`, sin estáticos de `public/` y sin cambios en los cron.
+
+**ZIP:** `build/limpieza-v7302-delta.zip` (se extrae en `public_html/`), 4 archivos: `CHANGELOG.md`,
+`src/Helpers/HorasTurno.php`, `src/Services/HorasAseoService.php` y `views/reportes.php` (solo el texto de «días sin turno»). La
+fila del `CHANGELOG.md` va fechada el 03/12/2026; si se sube otro día, se corrige la fecha y se rearma.
+**Vuelta atrás:** `build/limpieza-v7302-vuelta-atras.zip`, los mismos archivos en la v7.30.1 (`bde4ce6`).
+
+**Cuándo subir:** fuera de 15:45–16:05 y de 23:45–00:00. Antes del 07/12, para cerrar noviembre con el número bueno.
+
+**Smoke:**
+1. Badge **v7.30.2** (en incógnito) y `/api/health` 200.
+2. Excel mensual de noviembre («Ambos hoteles»): en cada persona de tiempo completo, «Horas de turno» = días trabajados × 7,5.
+   Las parciales no cambian.
+
+Las consultas de `build/consultas/analisis-bono-noviembre-2026.sql` todavía restan la colación al turno cargado: en completas
+solo calzan con el Excel si sus turnos son de 8 h.
+
+**Al final se escribe** «Desplegada el …».
